@@ -266,6 +266,24 @@ class MoscowGame extends FlameGame3D<World3D, FollowCamera3D>
       camera.zoomSpeed = 0;
       _updateNearCar();
     }
+
+    // flame_3d 0.3.2 не сбрасывает кэш AABB у дочерних мешей при перемещении
+    // родителя (dirty-флаг распространяется только вверх по дереву). Из-за этого
+    // frustum-culling отсекает движущиеся машины и игрока по устаревшим боксам —
+    // они исчезают, когда уезжают от стартовой точки. Помечаем их bounding box'ы
+    // «грязными» каждый кадр, чтобы culling использовал актуальные координаты.
+    _markAabbDirtyTree(player);
+    for (final car in cars) {
+      _markAabbDirtyTree(car);
+    }
+  }
+
+  /// Рекурсивно помечает «грязными» AABB компонента и всех его потомков.
+  void _markAabbDirtyTree(Component3D component) {
+    component.markAabbDirty();
+    for (final child in component.children.whereType<Component3D>()) {
+      _markAabbDirtyTree(child);
+    }
   }
 
   /// Ищет ближайшую в радиусе [enterRadius] машину и подсвечивает её.
