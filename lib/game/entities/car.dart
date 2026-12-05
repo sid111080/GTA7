@@ -6,19 +6,13 @@ import 'package:flame_3d/resources.dart';
 import 'package:flutter/material.dart' show Color;
 
 import '../world/city_map.dart';
+import 'car_models.dart';
 
 // ---------------------------------------------------------------------------
-// Общие материалы и меши деталей машины. Кабина, колёса и тень одинаковы у
-// всех машин, поэтому создаются по одному разу и переиспользуются. Индивидуальны
-// только меш и материал кузова — они свои у каждой машины, чтобы её можно было
-// подсветить независимо от остальных.
+// Общие материалы и меши. Колёса и тень одинаковы у всех машин, поэтому
+// создаются по одному разу и переиспользуются. Детали кузова индивидуальны
+// (разные размеры/цвета у моделей), но материалы кэшируются по цвету.
 // ---------------------------------------------------------------------------
-
-final SpatialMaterial _cabinMaterial = SpatialMaterial(
-  albedoColor: const Color(0xFF2A2A32), // тёмное «стекло» кабины
-  metallic: 0.6,
-  roughness: 0.3,
-);
 
 final SpatialMaterial _wheelMaterial = SpatialMaterial(
   albedoColor: const Color(0xFF1A1A1A),
@@ -30,16 +24,10 @@ final UnlitMaterial _carShadowMaterial = UnlitMaterial(
   albedoColor: const Color(0xFF1E1E1E),
 );
 
-/// Эмиссивный материал подсветки: подменяется у кузова, когда игрок подошёл
-/// вплотную. UnlitMaterial не зависит от освещения и всегда ярко светится.
+/// Эмиссивный материал подсветки: подменяется у деталей кузова, когда игрок
+/// подошёл вплотную. UnlitMaterial не зависит от освещения и ярко светится.
 final UnlitMaterial highlightMaterial = UnlitMaterial(
   albedoColor: const Color(0xFFFFD54A), // золотистое свечение
-);
-
-// Геометрия общих деталей.
-final CuboidMesh _cabinMesh = CuboidMesh(
-  size: Vector3(1.6, 0.5, 1.8),
-  material: _cabinMaterial,
 );
 
 final CylinderMesh _wheelMesh = CylinderMesh(
@@ -49,118 +37,100 @@ final CylinderMesh _wheelMesh = CylinderMesh(
   material: _wheelMaterial,
 );
 
-final CuboidMesh _carShadowMesh = CuboidMesh(
-  size: Vector3(2.0, 0.02, 4.2),
-  material: _carShadowMaterial,
-);
-
-/// Палитра цветов кузовов.
-const List<Color> _carColors = <Color>[
-  Color(0xFFC0392B), // красный
-  Color(0xFF2980B9), // синий
-  Color(0xFF27AE60), // зелёный
-  Color(0xFFF39C12), // оранжевый
-  Color(0xFFECF0F1), // белый
-  Color(0xFF8E44AD), // фиолетовый
-];
-
 /// Базовая ориентация колеса: цилиндр (ось Y) повёрнут на 90° вокруг Z, чтобы
 /// ось стала осью X — получилась «ось колеса». Transform3D копирует поворот
 /// через setFrom, поэтому один общий кватернион безопасен для всех колёс.
 final Quaternion _wheelOrient = Quaternion.axisAngle(Vector3(0, 0, 1), pi / 2);
 
-/// Кинематическая машина: корпус-бокс, кабина, четыре колеса-цилиндра и тень.
+/// Кэш материалов кузова по цвету: одинаковые цвета у разных машин переиспользуют
+/// один материал. Подсветка меняет материал у поверхности меша, а не у объекта
+/// материала, поэтому общий кэш не мешает независимой подсветке.
+final Map<Color, SpatialMaterial> _materialByColor =
+    <Color, SpatialMaterial>{};
+
+SpatialMaterial _materialFor(Color color) => _materialByColor.putIfAbsent(
+  color,
+  () => SpatialMaterial(albedoColor: color, metallic: 0.3, roughness: 0.5),
+);
+
+/// Деталь кузова: её меш и исходный материал (чтобы вернуть после подсветки).
+class CarBodyPart {
+  CarBodyPart(this.mesh, this.material);
+
+  final CuboidMesh mesh;
+  final Material material;
+}
+
+/// Кинематическая машина, собранная по описанию [CarModelSpec]: бокс-детали
+/// кузова, четыре колеса и тень.
 ///
 /// Модель движения arcade-типа: знаковая [speed] (плюс — вперёд, минус —
 /// реверс) и угол [heading]. Управление задают поля [throttle] и [steer],
 /// которые выставляет контроллер (игрок или трафик) перед [step]. Коллизии —
 /// по кругам в плоскости XZ против зданий и других машин.
 class Car extends Component3D {
-  /// Фабрика создаёт индивидуальные меш/материал кузова и список колёс в
-  /// локальных переменных и только затем передаёт их приватному конструктору —
-  /// так колёса можно сохранить для вращения, а материал — для подсветки.
+  /// Фабрика собирает меши деталей кузова, колёса и тень из модели и сохраняет
+  /// ссылки: колёса — для вращения, детали кузова — для подсветки.
   factory Car({
-    required int colorIndex,
+    required CarModelSpec model,
     Vector3? position,
     double heading = 0,
   }) {
-    final bodyMaterial = SpatialMaterial(
-      albedoColor: _carColors[colorIndex % _carColors.length],
-      metallic: 0.3,
-      roughness: 0.5,
+    final bodyParts = <CarBodyPart>[];
+    final visuals = <MeshComponent>[];
+
+    // Детали кузова: у каждой свой меш с материалом её цвета.
+    for (final part in model.bodyParts) {
+      final material = _materialFor(part.color);
+      final mesh = CuboidMesh(size: part.size, material: material);
+      bodyParts.add(CarBodyPart(mesh, material));
+      visuals.add(MeshComponent(mesh: mesh, position: part.position));
+    }
+
+    // Колёса: общий меш, разные позиции.
+    final wheels = <MeshComponent>[];
+    for (final wp in model.wheelPositions) {
+      wheels.add(
+        MeshComponent(mesh: _wheelMesh, position: wp, rotation: _wheelOrient),
+      );
+    }
+    visuals.addAll(wheels);
+
+    // Тень-плита под машиной.
+    visuals.add(
+      MeshComponent(
+        mesh: CuboidMesh(size: model.shadowSize, material: _carShadowMaterial),
+        position: Vector3(0, 0.02, 0),
+      ),
     );
-    final bodyMesh = CuboidMesh(
-      size: Vector3(1.8, 0.55, 4.0),
-      material: bodyMaterial,
-    );
-    // Четыре колеса: передняя ось — +Z, задняя — -Z; лево-право по X.
-    final wheels = <MeshComponent>[
-      MeshComponent(
-        mesh: _wheelMesh,
-        position: Vector3(0.95, 0.35, 1.3),
-        rotation: _wheelOrient,
-      ),
-      MeshComponent(
-        mesh: _wheelMesh,
-        position: Vector3(-0.95, 0.35, 1.3),
-        rotation: _wheelOrient,
-      ),
-      MeshComponent(
-        mesh: _wheelMesh,
-        position: Vector3(-0.95, 0.35, -1.3),
-        rotation: _wheelOrient,
-      ),
-      MeshComponent(
-        mesh: _wheelMesh,
-        position: Vector3(0.95, 0.35, -1.3),
-        rotation: _wheelOrient,
-      ),
-    ];
+
     return Car._(
-      colorIndex: colorIndex,
-      bodyMesh: bodyMesh,
+      model: model,
+      bodyParts: bodyParts,
       wheels: wheels,
+      visuals: visuals,
       position: position,
       heading: heading,
     );
   }
 
   Car._({
-    required this.colorIndex,
-    required CuboidMesh bodyMesh,
-    required List<MeshComponent> wheels,
+    required this.model,
+    required this.bodyParts,
+    required this.wheels,
+    required List<MeshComponent> visuals,
     Vector3? position,
     this.heading = 0,
-  }) : _bodyMesh = bodyMesh,
-       _wheels = wheels,
-       super(
-         position: position ?? Vector3.zero(),
-         children: [
-           // Корпус.
-           MeshComponent(mesh: bodyMesh, position: Vector3(0, 0.6, 0)),
-           // Кабина чуть назад от центра.
-           MeshComponent(mesh: _cabinMesh, position: Vector3(0, 1.1, -0.3)),
-           // Колёса.
-           ...wheels,
-           // Тень-плита под машиной.
-           MeshComponent(mesh: _carShadowMesh, position: Vector3(0, 0.02, 0)),
-         ],
-       ) {
-    // Захватываем исходный материал кузова до возможных подмен при подсветке.
-    _bodyMaterial = _bodyMesh.surfaces.first.material;
-  }
+  }) : super(position: position ?? Vector3.zero(), children: visuals);
 
-  /// Индекс цвета кузова в палитре.
-  final int colorIndex;
+  /// Модель машины (форма кузова, цвета, название).
+  final CarModelSpec model;
 
-  /// Исходный материал кузова — запоминаем, чтобы вернуть после подсветки.
-  late final Material _bodyMaterial;
-
-  /// Индивидуальный меш кузова.
-  final CuboidMesh _bodyMesh;
+  /// Детали кузова — для независимой подсветки.
+  final List<CarBodyPart> bodyParts;
 
   /// Колёса для вращения по скорости.
-  final List<MeshComponent> _wheels;
+  final List<MeshComponent> wheels;
 
   /// Ориентация (угол вокруг Y). 0 — «морда» смотрит в +Z.
   double heading;
@@ -199,17 +169,20 @@ class Car extends Component3D {
   static const double _deadzone = 0.05;
   static const double _wheelRadius = 0.35;
 
-  /// Включить/выключить эмиссивную подсветку кузова.
+  /// Включить/выключить эмиссивную подсветку всех деталей кузова.
   void setHighlighted(bool highlighted) {
     if (highlighted == _highlighted) {
       return;
     }
     _highlighted = highlighted;
-    // У CuboidMesh одна поверхность; меняем её материал на лету — drawSurface
-    /// читает material каждый кадр, поэтому подмена вступает в силу сразу.
-    _bodyMesh.surfaces.first.material = highlighted
-        ? highlightMaterial
-        : _bodyMaterial;
+    // У каждого меша кузова одна поверхность; меняем её материал на лету —
+    // drawSurface читает material каждый кадр, поэтому подмена вступает в силу
+    // сразу. Возврат — к исходному материалу детали.
+    for (final part in bodyParts) {
+      part.mesh.surfaces.first.material = highlighted
+          ? highlightMaterial
+          : part.material;
+    }
   }
 
   /// Сбросить управление и остановить машину (при высадке игрока).
@@ -312,7 +285,7 @@ class Car extends Component3D {
     _wheelSpin += (speed / _wheelRadius) * dt;
     final Quaternion combined =
         Quaternion.axisAngle(Vector3(1, 0, 0), _wheelSpin) * _wheelOrient;
-    for (final MeshComponent wheel in _wheels) {
+    for (final MeshComponent wheel in wheels) {
       wheel.rotation.setFrom(combined);
     }
   }

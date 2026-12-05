@@ -8,74 +8,146 @@ import 'package:flutter/material.dart' show Color;
 import '../systems/input_system.dart';
 import '../world/city_map.dart';
 
-// Материалы и меши игрока. Игрок в игре один, поэтому ресурсы создаются по
-// одному разу и переиспользуются.
+// ---------------------------------------------------------------------------
+// Материалы и меши игрока — стилизованная человеческая фигура: голова,
+// туловище, руки и ноги. Игрок в игре один, поэтому ресурсы создаются по одному
+// разу и переиспользуются.
+// ---------------------------------------------------------------------------
 
-final SpatialMaterial _bodyMaterial = SpatialMaterial(
-  albedoColor: const Color(0xFF3A6EA5), // синяя куртка
-  metallic: 0.05,
-  roughness: 0.9,
-);
-
-final SpatialMaterial _headMaterial = SpatialMaterial(
+final SpatialMaterial _skinMaterial = SpatialMaterial(
   albedoColor: const Color(0xFFE0AC69), // тон кожи
   metallic: 0.0,
   roughness: 0.9,
 );
 
-/// «Детская» тень: плоский тёмный диск под ногами (замена настоящим теням,
-/// которых пока нет в движке).
+final SpatialMaterial _shirtMaterial = SpatialMaterial(
+  albedoColor: const Color(0xFFC0392B), // красная рубашка
+  metallic: 0.0,
+  roughness: 0.9,
+);
+
+final SpatialMaterial _pantsMaterial = SpatialMaterial(
+  albedoColor: const Color(0xFF34495E), // тёмно-синие брюки
+  metallic: 0.0,
+  roughness: 0.9,
+);
+
+/// «Детская» тень: плоский тёмный диск под ногами (замена настоящим теням).
 final UnlitMaterial _shadowMaterial = UnlitMaterial(
   albedoColor: const Color(0xFF1E1E1E),
 );
 
-final CuboidMesh _bodyMesh = CuboidMesh(
-  size: Vector3(0.5, 1.0, 0.35),
-  material: _bodyMaterial,
+final SphereMesh _headMesh = SphereMesh(
+  radius: 0.15,
+  segments: 12,
+  material: _skinMaterial,
 );
 
-final SphereMesh _headMesh = SphereMesh(
-  radius: 0.22,
-  segments: 12,
-  material: _headMaterial,
+final CuboidMesh _torsoMesh = CuboidMesh(
+  size: Vector3(0.4, 0.55, 0.22),
+  material: _shirtMaterial,
+);
+
+final CuboidMesh _armMesh = CuboidMesh(
+  size: Vector3(0.11, 0.5, 0.11),
+  material: _shirtMaterial,
+);
+
+final CuboidMesh _legMesh = CuboidMesh(
+  size: Vector3(0.14, 0.8, 0.14),
+  material: _pantsMaterial,
 );
 
 final CylinderMesh _shadowMesh = CylinderMesh(
-  radius: 0.42,
+  radius: 0.35,
   height: 0.02,
   segments: 18,
   material: _shadowMaterial,
 );
 
-/// Игрок — пешеход, ходящий по плоскости XZ.
+/// Ось X — вокруг неё качаются руки и ноги при ходьбе.
+final Vector3 _xAxis = Vector3(1, 0, 0);
+
+/// Простой контейнер-pivot для конечности. Вращение pivot'а вокруг X
+/// «замахивает» закреплённую внутри меш-конечность вокруг плеча/бедра.
+class _LimbPivot extends Component3D {
+  _LimbPivot({super.position, super.children});
+}
+
+/// Игрок — пешеход в виде человеческой фигуры (голова, туловище, руки, ноги).
 ///
-/// Состоит из тела-бокса, головы-сферы и диска-тени. Скорость пешеходная
-/// (~1,6 м/с). Движение читает из [InputSystem] и ограничивается AABB-коллизиями
-/// зданий и границами карты. Якорь ([position]) находится на уровне ног.
+/// Скорость пешеходная (~1,6 м/с). Движение читает из [InputSystem] и
+/// ограничивается AABB-коллизиями зданий и границами карты. Якорь ([position])
+/// находится на уровне ног. При ходьбе покачивает руки и ноги (animация шага).
 ///
 /// Когда игрок садится в машину, визуал скрывается ([setHidden]) и ходьба
 /// отключается ([isDriving]) — за рулём управляет [Car], а камера следует за ней.
 class Player extends Component3D {
-  /// Фабрика создаёт визуальные части в локальных переменных и сохраняет их,
-  /// чтобы потом можно было скрыть/показать игрока при посадке в машину.
+  /// Фабрика собирает визуальные части (и pivot'ы конечностей) в локальных
+  /// переменных и сохраняет их, чтобы скрыть/показать игрока при посадке в
+  /// машину и анимировать шаг.
   factory Player({
     required InputSystem input,
     required CityMap city,
     Vector3? startPosition,
   }) {
-    final body = MeshComponent(mesh: _bodyMesh, position: Vector3(0, 0.5, 0));
-    final head = MeshComponent(mesh: _headMesh, position: Vector3(0, 1.15, 0));
+    final head = MeshComponent(mesh: _headMesh, position: Vector3(0, 1.45, 0));
+    final torso = MeshComponent(
+      mesh: _torsoMesh,
+      position: Vector3(0, 1.05, 0),
+    );
+
+    // Руки: pivot у плеча, меш руки опущен вниз на 0.25.
+    final leftArm = _LimbPivot(
+      position: Vector3(-0.26, 1.25, 0),
+      children: [
+        MeshComponent(mesh: _armMesh, position: Vector3(0, -0.25, 0)),
+      ],
+    );
+    final rightArm = _LimbPivot(
+      position: Vector3(0.26, 1.25, 0),
+      children: [
+        MeshComponent(mesh: _armMesh, position: Vector3(0, -0.25, 0)),
+      ],
+    );
+    // Ноги: pivot у бедра, меш ноги опущен вниз на 0.4 (до земли).
+    final leftLeg = _LimbPivot(
+      position: Vector3(-0.1, 0.8, 0),
+      children: [
+        MeshComponent(mesh: _legMesh, position: Vector3(0, -0.4, 0)),
+      ],
+    );
+    final rightLeg = _LimbPivot(
+      position: Vector3(0.1, 0.8, 0),
+      children: [
+        MeshComponent(mesh: _legMesh, position: Vector3(0, -0.4, 0)),
+      ],
+    );
+
     final shadow = MeshComponent(
       mesh: _shadowMesh,
       position: Vector3(0, 0.02, 0),
     );
+
+    final visuals = <Component3D>[
+      head,
+      torso,
+      leftArm,
+      rightArm,
+      leftLeg,
+      rightLeg,
+      shadow,
+    ];
+
     return Player._(
       input: input,
       city: city,
       startPosition: startPosition,
-      body: body,
-      head: head,
-      shadow: shadow,
+      visuals: visuals,
+      leftArm: leftArm,
+      rightArm: rightArm,
+      leftLeg: leftLeg,
+      rightLeg: rightLeg,
     );
   }
 
@@ -83,16 +155,13 @@ class Player extends Component3D {
     required this.input,
     required this.city,
     Vector3? startPosition,
-    required MeshComponent body,
-    required MeshComponent head,
-    required MeshComponent shadow,
-  }) : _body = body,
-       _head = head,
-       _shadow = shadow,
-       super(
-         position: startPosition ?? Vector3.zero(),
-         children: [body, head, shadow],
-       );
+    required List<Component3D> visuals,
+    required this.leftArm,
+    required this.rightArm,
+    required this.leftLeg,
+    required this.rightLeg,
+  }) : _visuals = visuals,
+       super(position: startPosition ?? Vector3.zero(), children: visuals);
 
   /// Источник вектора движения (джойстик + клавиатура).
   final InputSystem input;
@@ -100,9 +169,13 @@ class Player extends Component3D {
   /// Карта города — источник коллизий и границ.
   final CityMap city;
 
-  final MeshComponent _body;
-  final MeshComponent _head;
-  final MeshComponent _shadow;
+  /// Все визуальные части (для скрытия/показа при посадке в машину).
+  final List<Component3D> _visuals;
+
+  final Component3D leftArm;
+  final Component3D rightArm;
+  final Component3D leftLeg;
+  final Component3D rightLeg;
 
   /// Пешеходная скорость, м/с.
   static const double speed = 1.6;
@@ -116,21 +189,28 @@ class Player extends Component3D {
   /// Ведёт ли игрок машину: если да, ходьба отключена.
   bool isDriving = false;
 
-  /// Скрыть/показать визуал игрока. Скрытие — через удаление мешей из дерева,
-  /// показ — возврат обратно.
+  // Состояние анимации шага.
+  double _walkPhase = 0; // фаза покачивания
+  double _walkAmount = 0; // амплитуда 0..1 (нарастает при ходьбе)
+
+  /// Скрыть/показать визуал игрока. Скрытие — через удаление частей из дерева,
+  /// показ — возврат обратно и сброс позы в нейтральную.
   void setHidden(bool hidden) {
     if (hidden == _hidden) {
       return;
     }
     _hidden = hidden;
     if (hidden) {
-      _body.removeFromParent();
-      _head.removeFromParent();
-      _shadow.removeFromParent();
+      for (final part in _visuals) {
+        part.removeFromParent();
+      }
     } else {
-      add(_body);
-      add(_head);
-      add(_shadow);
+      for (final part in _visuals) {
+        add(part);
+      }
+      _walkAmount = 0;
+      _walkPhase = 0;
+      _applyWalkPose();
     }
   }
 
@@ -145,7 +225,18 @@ class Player extends Component3D {
 
     final double dx = input.moveX;
     final double dz = input.moveZ;
-    if (dx == 0 && dz == 0) {
+    final bool moving = dx != 0 || dz != 0;
+
+    // Анимация шага: амплитуда нарастает при движении и спадает в покое.
+    if (moving) {
+      _walkAmount = min(1.0, _walkAmount + dt * 5);
+      _walkPhase += dt * 9;
+    } else {
+      _walkAmount = max(0.0, _walkAmount - dt * 5);
+    }
+    _applyWalkPose();
+
+    if (!moving) {
       return;
     }
 
@@ -163,6 +254,15 @@ class Player extends Component3D {
     rotation.setAxisAngle(Vector3(0, 1, 0), atan2(dx, dz));
 
     _moveWithCollisions(vx, vz, dt);
+  }
+
+  /// Поза ходьбы: руки и ноги покачиваются в противофазе вокруг оси X.
+  void _applyWalkPose() {
+    final double swing = sin(_walkPhase) * 0.55 * _walkAmount;
+    leftArm.rotation.setAxisAngle(_xAxis, swing);
+    rightArm.rotation.setAxisAngle(_xAxis, -swing);
+    leftLeg.rotation.setAxisAngle(_xAxis, -swing);
+    rightLeg.rotation.setAxisAngle(_xAxis, swing);
   }
 
   /// Перемещение с раздельной проверкой осей: так игрок скользит вдоль стен,

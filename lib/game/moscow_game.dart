@@ -10,6 +10,7 @@ import 'package:flutter/material.dart' show Color, KeyEventResult;
 import 'package:flutter/services.dart';
 
 import 'entities/car.dart';
+import 'entities/car_models.dart';
 import 'entities/player.dart';
 import 'follow_camera.dart';
 import 'systems/input_system.dart';
@@ -59,21 +60,23 @@ class MoscowGame extends FlameGame3D<World3D, FollowCamera3D>
     final player = Player(input: input, city: city);
 
     // Паркованные машины на центровых улицах (x=0 / z=0) — их не касается
-    // трафик, поэтому они не мешают движению. На них можно сесть.
+    // трафик, поэтому они не мешают движению. На них можно сесть. Четыре разные
+    // советские модели: «Победа», ЗАЗ-966, «Волга», «Lada» — видно сразу от старта.
     final cars = <Car>[
-      Car(colorIndex: 0, position: Vector3(8, 0, 2), heading: pi / 2),
-      Car(colorIndex: 1, position: Vector3(-8, 0, -2), heading: -pi / 2),
-      Car(colorIndex: 2, position: Vector3(2, 0, 8), heading: 0),
-      Car(colorIndex: 3, position: Vector3(-2, 0, -8), heading: pi),
+      Car(model: carModels[0], position: Vector3(8, 0, 2), heading: pi / 2),
+      Car(model: carModels[1], position: Vector3(-8, 0, -2), heading: -pi / 2),
+      Car(model: carModels[2], position: Vector3(2, 0, 8), heading: 0),
+      Car(model: carModels[3], position: Vector3(-2, 0, -8), heading: pi),
     ];
 
     // Трафик: 4 машины на двух кольцевых маршрутах (по две на кольцо, в разных
-    // его точках, чтобы не сталкиваться на старте).
+    // его точках, чтобы не сталкиваться на старте). Модели чередуем для
+    // разнообразия.
     final trafficCars = <Car>[
-      Car(colorIndex: 4),
-      Car(colorIndex: 5),
-      Car(colorIndex: 0),
-      Car(colorIndex: 1),
+      Car(model: carModels[0]),
+      Car(model: carModels[2]),
+      Car(model: carModels[1]),
+      Car(model: carModels[3]),
     ];
     final traffic = TrafficSystem(cars: trafficCars);
     traffic.placeCar(trafficCars[0], 0, 0);
