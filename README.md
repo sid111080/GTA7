@@ -236,4 +236,5 @@ lib/
 
 <img src="context.png" alt="Preview" width="90%"><br>
 Потрачено 45%<br>
-
+Оказалось, модель отлично умеет искать информацию в интернете без прикрчивания специалных tools<br>
+<img src="cars.png" alt="Preview" width="90%"><br>
