@@ -251,11 +251,13 @@ class Car extends Component3D {
     }
     speed = speed.clamp(-maxReverse, maxSpeed);
 
-    // Поворот только в движении и тем сильнее, чем выше скорость.
+    // Поворот только в движении и тем сильнее, чем выше скорость. Знак минус:
+    // при «право» (steer > 0) heading должен уменьшаться, чтобы машина
+    // доворачивала в свою правую сторону (иначе руль инвертирован).
     if (speed.abs() > 0.3 && steer.abs() > _deadzone) {
       final double turnEffect = min(1.0, speed.abs() / 4.0);
       final double dir = speed >= 0 ? 1.0 : -1.0;
-      heading += steer * turnRate * dt * turnEffect * dir;
+      heading -= steer * turnRate * dt * turnEffect * dir;
     }
   }
 

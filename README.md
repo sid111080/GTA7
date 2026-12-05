@@ -81,8 +81,8 @@
   }
 }
 
-Нагрузка на mac:
-<img src="RAM.png" alt="Preview" width="30%"><br>
+Нагрузка на mac:<br>
+<img src="RAM.png" alt="Preview" width="70%"><br>
 Техническое задание для LLM:
 # Промпт-план: 3D-игра в стиле GTA на Flutter + Fluorite
 
