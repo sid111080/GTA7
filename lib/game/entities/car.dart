@@ -2,6 +2,7 @@ import 'dart:math';
 
 import 'package:flame_3d/components.dart';
 import 'package:flame_3d/game.dart';
+import 'package:flame_3d/model.dart';
 import 'package:flame_3d/resources.dart';
 import 'package:flutter/material.dart' show Color;
 
@@ -9,9 +10,9 @@ import '../world/city_map.dart';
 import 'car_models.dart';
 
 // ---------------------------------------------------------------------------
-// Общие материалы и меши. Колёса и тень одинаковы у всех машин, поэтому
-// создаются по одному разу и переиспользуются. Детали кузова индивидуальны
-// (разные размеры/цвета у моделей), но материалы кэшируются по цвету.
+// Общие материалы и меши. Колёса, колпаки и тень одинаковы у всех машин,
+// поэтому создаются по одному разу и переиспользуются. Кузов — отдельная
+// загруженная 3D-модель (см. tool/gen_car_models.dart).
 // ---------------------------------------------------------------------------
 
 final SpatialMaterial _wheelMaterial = SpatialMaterial(
@@ -24,12 +25,6 @@ final UnlitMaterial _carShadowMaterial = UnlitMaterial(
   albedoColor: const Color(0xFF1E1E1E),
 );
 
-/// Эмиссивный материал подсветки: подменяется у деталей кузова, когда игрок
-/// подошёл вплотную. UnlitMaterial не зависит от освещения и ярко светится.
-final UnlitMaterial highlightMaterial = UnlitMaterial(
-  albedoColor: const Color(0xFFFFD54A), // золотистое свечение
-);
-
 final CylinderMesh _wheelMesh = CylinderMesh(
   radius: 0.35,
   height: 0.25,
@@ -37,76 +32,66 @@ final CylinderMesh _wheelMesh = CylinderMesh(
   material: _wheelMaterial,
 );
 
+/// Хромированный колпак: плоский цилиндр на наружной грани колеса.
+final SpatialMaterial _hubcapMaterial = SpatialMaterial(
+  albedoColor: const Color(0xFFCBD0D6),
+  metallic: 0.6,
+  roughness: 0.3,
+);
+
+final CylinderMesh _hubcapMesh = CylinderMesh(
+  radius: 0.18,
+  height: 0.06,
+  segments: 12,
+  material: _hubcapMaterial,
+);
+
 /// Базовая ориентация колеса: цилиндр (ось Y) повёрнут на 90° вокруг Z, чтобы
 /// ось стала осью X — получилась «ось колеса». Transform3D копирует поворот
 /// через setFrom, поэтому один общий кватернион безопасен для всех колёс.
 final Quaternion _wheelOrient = Quaternion.axisAngle(Vector3(0, 0, 1), pi / 2);
 
-/// Кэш материалов кузова по цвету: одинаковые цвета у разных машин переиспользуют
-/// один материал. Подсветка меняет материал у поверхности меша, а не у объекта
-/// материала, поэтому общий кэш не мешает независимой подсветке.
-final Map<Color, SpatialMaterial> _materialByColor =
-    <Color, SpatialMaterial>{};
-
-SpatialMaterial _materialFor(Color color) => _materialByColor.putIfAbsent(
-  color,
-  () => SpatialMaterial(albedoColor: color, metallic: 0.3, roughness: 0.5),
-);
-
-/// Деталь кузова: её меш и исходный материал (чтобы вернуть после подсветки).
-class CarBodyPart {
-  CarBodyPart(this.mesh, this.material);
-
-  final CuboidMesh mesh;
-  final Material material;
-}
-
-/// Кинематическая машина, собранная по описанию [CarModelSpec]: бокс-детали
-/// кузова, четыре колеса и тень.
+/// Кинематическая машина: загруженный кузов-модель ([ModelComponent]) +
+/// вращающиеся колёса с колпаками + тень.
 ///
 /// Модель движения arcade-типа: знаковая [speed] (плюс — вперёд, минус —
 /// реверс) и угол [heading]. Управление задают поля [throttle] и [steer],
 /// которые выставляет контроллер (игрок или трафик) перед [step]. Коллизии —
 /// по кругам в плоскости XZ против зданий и других машин.
 class Car extends Component3D {
-  /// Фабрика собирает меши деталей кузова, колёса и тень из модели и сохраняет
-  /// ссылки: колёса — для вращения, детали кузова — для подсветки.
+  /// Фабрика собирает кузов-модель, колёса, колпаки и тень.
   factory Car({
     required CarModelSpec model,
+    required Model bodyModel,
     Vector3? position,
     double heading = 0,
   }) {
-    final bodyParts = <CarBodyPart>[];
-    final visuals = <MeshComponent>[];
-
-    // Детали кузова: у каждой свой меш с материалом её цвета.
-    for (final part in model.bodyParts) {
-      final material = _materialFor(part.color);
-      final mesh = CuboidMesh(size: part.size, material: material);
-      bodyParts.add(CarBodyPart(mesh, material));
-      visuals.add(MeshComponent(mesh: mesh, position: part.position));
-    }
-
     // Колёса: общий меш, разные позиции.
-    final wheels = <MeshComponent>[];
-    for (final wp in model.wheelPositions) {
-      wheels.add(
+    final wheels = <MeshComponent>[
+      for (final Vector3 wp in model.wheelPositions)
         MeshComponent(mesh: _wheelMesh, position: wp, rotation: _wheelOrient),
-      );
-    }
-    visuals.addAll(wheels);
+    ];
 
-    // Тень-плита под машиной.
-    visuals.add(
+    final visuals = <Component3D>[
+      // Кузов: настоящая 3D-модель (лофтинг-меш со стёклами и хромом).
+      ModelComponent(model: bodyModel),
+      ...wheels,
+      // Колпаки: хромированные диски на наружной грани каждого колеса.
+      for (final Vector3 wp in model.wheelPositions)
+        MeshComponent(
+          mesh: _hubcapMesh,
+          position: Vector3(wp.x + (wp.x > 0 ? 0.13 : -0.13), wp.y, wp.z),
+          rotation: _wheelOrient,
+        ),
+      // Тень-плита под машиной.
       MeshComponent(
         mesh: CuboidMesh(size: model.shadowSize, material: _carShadowMaterial),
         position: Vector3(0, 0.02, 0),
       ),
-    );
+    ];
 
     return Car._(
       model: model,
-      bodyParts: bodyParts,
       wheels: wheels,
       visuals: visuals,
       position: position,
@@ -116,18 +101,14 @@ class Car extends Component3D {
 
   Car._({
     required this.model,
-    required this.bodyParts,
     required this.wheels,
-    required List<MeshComponent> visuals,
+    required List<Component3D> visuals,
     Vector3? position,
     this.heading = 0,
   }) : super(position: position ?? Vector3.zero(), children: visuals);
 
   /// Модель машины (форма кузова, цвета, название).
   final CarModelSpec model;
-
-  /// Детали кузова — для независимой подсветки.
-  final List<CarBodyPart> bodyParts;
 
   /// Колёса для вращения по скорости.
   final List<MeshComponent> wheels;
@@ -156,8 +137,6 @@ class Car extends Component3D {
   /// Накопленный угол прокрутки колёс (анимация вращения).
   double _wheelSpin = 0;
 
-  bool _highlighted = false;
-
   // Параметры кинематики (подобраны под масштаб квартала ~110 м).
   static const double maxSpeed = 12; // м/с вперёд
   static const double maxReverse = 4; // м/с назад
@@ -168,22 +147,6 @@ class Car extends Component3D {
   static const double radius = 1.6; // радиус коллизии
   static const double _deadzone = 0.05;
   static const double _wheelRadius = 0.35;
-
-  /// Включить/выключить эмиссивную подсветку всех деталей кузова.
-  void setHighlighted(bool highlighted) {
-    if (highlighted == _highlighted) {
-      return;
-    }
-    _highlighted = highlighted;
-    // У каждого меша кузова одна поверхность; меняем её материал на лету —
-    // drawSurface читает material каждый кадр, поэтому подмена вступает в силу
-    // сразу. Возврат — к исходному материалу детали.
-    for (final part in bodyParts) {
-      part.mesh.surfaces.first.material = highlighted
-          ? highlightMaterial
-          : part.material;
-    }
-  }
 
   /// Сбросить управление и остановить машину (при высадке игрока).
   void stop() {
@@ -225,8 +188,8 @@ class Car extends Component3D {
     speed = speed.clamp(-maxReverse, maxSpeed);
 
     // Поворот только в движении и тем сильнее, чем выше скорость. Знак минус:
-    // при «право» (steer > 0) heading должен уменьшаться, чтобы машина
-    // доворачивала в свою правую сторону (иначе руль инвертирован).
+    // при «право» (steer > 0) heading уменьшается, чтобы машина доворачивала
+    // в свою правую сторону.
     if (speed.abs() > 0.3 && steer.abs() > _deadzone) {
       final double turnEffect = min(1.0, speed.abs() / 4.0);
       final double dir = speed >= 0 ? 1.0 : -1.0;
@@ -280,8 +243,7 @@ class Car extends Component3D {
     // Разворачиваем машину по heading.
     rotation.setAxisAngle(Vector3(0, 1, 0), heading);
 
-    // Прокрутка колёс пропорциональна скорости. Считаем один общий кватернион
-    // на машину (все колёса крутятся одинаково) и применяем ко всем четырём.
+    // Прокрутка колёс пропорциональна скорости. Один общий кватернион на машину.
     _wheelSpin += (speed / _wheelRadius) * dt;
     final Quaternion combined =
         Quaternion.axisAngle(Vector3(1, 0, 0), _wheelSpin) * _wheelOrient;

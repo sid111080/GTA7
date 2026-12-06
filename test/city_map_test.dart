@@ -38,9 +38,16 @@ void main() {
         expect(b.x, lessThanOrEqualTo(city.maxX));
         expect(b.z, greaterThanOrEqualTo(city.minZ));
         expect(b.z, lessThanOrEqualTo(city.maxZ));
-        // Этажность 3–6, высота = этажи * 3.
-        expect(b.floors, inInclusiveRange(3, 6));
+        // Этажность: сталинки 5–8, хрущёвки 4–6; высота = этажи * 3.
+        expect(b.floors, inInclusiveRange(4, 8));
         expect(b.height, b.floors * CityMap.floorHeight);
+        // Стиль согласован с этажностью.
+        switch (b.style) {
+          case BuildingStyle.stalinka:
+            expect(b.floors, inInclusiveRange(5, 8));
+          case BuildingStyle.khrushchyovka:
+            expect(b.floors, inInclusiveRange(4, 6));
+        }
       }
       for (final p in city.props) {
         expect(p.x, greaterThanOrEqualTo(city.minX));

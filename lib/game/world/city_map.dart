@@ -25,7 +25,18 @@ class CollisionBox {
   }
 }
 
-/// Спецификация здания: положение центра, габариты и цвет.
+/// Архитектурный стиль здания — два типа застройки, которые доминируют в
+/// старой Москве:
+///
+/// * [stalinka] — сталинский дом (1938–1955): 5–8 этажей, светлая штукатурка,
+///   высокий первый этаж с арочными окнами, выраженный карниз и скатная
+///   (шпилеобразная) крыша.
+/// * [khrushchyovka] — панельный дом серии 1957–1970: преимущественно 5
+///   этажей, плоские панели серых/голубых/жёлтых тонов, ровная сетка окон с
+///   лоджиями, плоская кровля с парапетом, минимум декора.
+enum BuildingStyle { stalinka, khrushchyovka }
+
+/// Спецификация здания: положение центра, габариты, цвет и стиль.
 ///
 /// Тоже чистые данные — генерируются [CityMap] и только затем превращаются
 /// в 3D-компоненты.
@@ -38,6 +49,7 @@ class BuildingSpec {
     required this.height,
     required this.floors,
     required this.colorIndex,
+    required this.style,
   });
 
   /// Координаты центра здания по осям X и Z (пол здания лежит на тротуаре).
@@ -49,9 +61,12 @@ class BuildingSpec {
   final double depth;
   final double height;
 
-  /// Этажность (3–6) и индекс цвета в палитре зданий.
+  /// Этажность (4–8, зависит от стиля) и индекс цвета в палитре своего стиля.
   final int floors;
   final int colorIndex;
+
+  /// Архитектурный стиль: определяет палитру, текстуру фасада и форму крыши.
+  final BuildingStyle style;
 }
 
 /// Спецификация декораттивного объекта (дерево/фонарь) на карте.
@@ -115,9 +130,6 @@ class CityMap {
   /// Высота одного этажа здания (метры).
   static const double floorHeight = 3.0;
 
-  /// Количество цветов в палитре зданий.
-  static const int buildingPaletteSize = 6;
-
   /// Генерирует детерминированный город по зерну [seed].
   ///
   /// Сетка: `gridBlocks` кварталов на сторону, между ними и по периметру —
@@ -157,14 +169,23 @@ class CityMap {
       for (final double bz in blockCenters) {
         // Здание ставится с вероятностью 0.85; иначе квартал — двор.
         if (rng.nextDouble() < 0.85) {
-          final int floors = 3 + rng.nextInt(4); // 3..6 этажей
+          // Смешанная застройка: сталинки встречаются реже, чем хрущёвки —
+          // так выглядит типичный московский квартал послевоенной застройки.
+          final BuildingStyle style = rng.nextDouble() < 0.4
+              ? BuildingStyle.stalinka
+              : BuildingStyle.khrushchyovka;
+          final int floors = switch (style) {
+            BuildingStyle.stalinka => 5 + rng.nextInt(4), // 5..8 этажей
+            BuildingStyle.khrushchyovka => 4 + rng.nextInt(3), // 4..6, чаще 5
+          };
           final double height = floors * floorHeight;
           // Габариты так, чтобы здание гарантированно осталось в квартале.
           final double width = 7 + rng.nextDouble() * 6; // 7..13
           final double depth = 7 + rng.nextDouble() * 6;
           final double x = bx + (rng.nextDouble() - 0.5) * 3;
           final double z = bz + (rng.nextDouble() - 0.5) * 3;
-          final int colorIndex = rng.nextInt(buildingPaletteSize);
+          // Палитра своя у каждого стиля: 5 цветов сталинок, 5 у хрущёвок.
+          final int colorIndex = rng.nextInt(5);
 
           buildings.add(
             BuildingSpec(
@@ -175,6 +196,7 @@ class CityMap {
               height: height,
               floors: floors,
               colorIndex: colorIndex,
+              style: style,
             ),
           );
           collisions.add(

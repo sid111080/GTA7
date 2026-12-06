@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:flame_3d/camera.dart';
 import 'package:flame_3d/game.dart';
 
@@ -37,6 +39,12 @@ class FollowCamera3D extends CameraComponent3D {
   /// машины, когда игрок за рулём, и 0 — когда игрок пешком.
   double zoomSpeed = 0;
 
+  /// Угол «морды» машины (радианы) для догоняющего режима. Когда задан (игрок за
+  /// рулём), камера встаёт позади машины по её курсу, поэтому «вперёд/вверх»
+  /// всегда уводит вдаль от камеры. Когда null (игрок пешком) — фиксированное
+  /// смещение позади по +Z.
+  double? chaseHeading;
+
   /// Скорость, при которой зум максимален (для нормировки).
   static const double zoomMaxSpeed = 12;
 
@@ -53,13 +61,27 @@ class FollowCamera3D extends CameraComponent3D {
     final double height = baseHeight * zoom;
     final double back = baseBack * zoom;
 
+    // Смещение камеры: в догоняющем режиме — позади машины по её курсу (иначе
+    // «вперёд» уходило бы в камеру и управление казалось инвертированным),
+    // в пешем — фиксированное (позади по +Z).
+    final double? heading = chaseHeading;
+    final double offX;
+    final double offZ;
+    if (heading != null) {
+      offX = -sin(heading) * back;
+      offZ = -cos(heading) * back;
+    } else {
+      offX = 0;
+      offZ = back;
+    }
+
     // Коэффициент lerp за кадр, ограниченный чтобы не «перелетать» цель.
     final double t = (smoothing * dt).clamp(0.0, 1.0);
 
     // Плавное приближение к желаемой позиции без аллокаций на кадр.
-    position.x += (following.x - position.x) * t;
+    position.x += (following.x + offX - position.x) * t;
     position.y += (following.y + height - position.y) * t;
-    position.z += (following.z + back - position.z) * t;
+    position.z += (following.z + offZ - position.z) * t;
 
     // Смотрим на цель, приподняв её на метр, чтобы объект был в центре кадра.
     target.setFrom(following);

@@ -44,7 +44,16 @@
       "Read(//Users/alexander/.pub-cache/hosted/pub.dev/flame_3d-0.3.2/shaders/**)",
       "Bash(sleep *)",
       "Bash(pgrep *)",
-      "Bash(./moscow_gta.app/contents/macos/moscow_gta)"
+      "Bash(./moscow_gta.app/contents/macos/moscow_gta)",
+      "Bash(pkill *)",
+      "Read(//Users/alexander/.pub-cache/hosted/pub.dev/flame_3d/**)",
+      "WebFetch(ru.wikipedia.org)",
+      "Read(//Users/alexander/.pub-cache/hosted/pub.dev/flame_3d-0.3.2/**)",
+      "Bash(strings *)",
+      "Bash(screencapture *)",
+      "Bash(rmdir *)",
+      "Bash(do *)",
+      "Bash(done)"
     ]
   },
   "$version": 4

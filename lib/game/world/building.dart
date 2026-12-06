@@ -1,57 +1,121 @@
+import 'dart:math' show max, pi;
+
 import 'package:flame_3d/components.dart';
 import 'package:flame_3d/game.dart';
 import 'package:flame_3d/resources.dart';
 import 'package:flutter/material.dart' show Color;
 
 import 'city_map.dart';
+import 'facade.dart';
 
-/// Палитра цветов зданий «старого квартала Москвы».
-///
-/// Материалы создаются один раз и переиспользуются всеми зданиями одного
-/// цвета (GPU-pipeline ленивый, состояние разделяется). Матовые параметры
-/// (низкий metallic, высокий roughness) дают чистый low-poly вид при
-/// рассеянном дневном свете.
-const List<Color> _buildingColors = <Color>[
-  Color(0xFFE8DCC0), // бежевый камень
-  Color(0xFFF2E8D5), // кремовая штукатурка
-  Color(0xFFC97B5A), // кирпич / терракота
-  Color(0xFFEED9A0), // бледно-жёлтый
-  Color(0xFFB5654A), // мягкий красный кирпич
-  Color(0xFF9AA5B0), // серо-голубая панель
-];
+// ---------------------------------------------------------------------------
+// Материалы деталей зданий (крыши, карнизы, парапеты).
+//
+// Создаются один раз и переиспользуются всеми зданиями своего типа.
+// ---------------------------------------------------------------------------
 
-/// Лениво создаваемые материалы зданий по индексам цвета.
-final List<SpatialMaterial> buildingMaterials = List<SpatialMaterial>.generate(
-  CityMap.buildingPaletteSize,
-  (int i) => SpatialMaterial(
-    albedoColor: _buildingColors[i % _buildingColors.length],
-    metallic: 0.1,
-    roughness: 0.85,
-  ),
+/// Коричнево-зелёная кровля сталинок (типичное metal/шифер).
+final SpatialMaterial stalinkaRoofMaterial = SpatialMaterial(
+  albedoColor: const Color(0xFF55685A),
+  metallic: 0.15,
+  roughness: 0.8,
 );
 
-/// Здание как 3D-компонент: бокс нужных габаритов, стоящий на тротуаре.
+/// Белёный карниз сталинки.
+final SpatialMaterial corniceMaterial = SpatialMaterial(
+  albedoColor: const Color(0xFFF0EAD8),
+  metallic: 0.0,
+  roughness: 0.9,
+);
+
+/// Серая плоская кровля хрущёвки с парапетом.
+final SpatialMaterial parapetMaterial = SpatialMaterial(
+  albedoColor: const Color(0xFF8A8A85),
+  metallic: 0.0,
+  roughness: 0.9,
+);
+
+/// Здание как 3D-компонент: бокс с текстурой фасада плюс элементы кровли.
 ///
-/// Геометрия — [CuboidMesh] с материалом из общей палитры. Низ здания
-/// приподнят на высоту тротуара ([CityMap.sidewalkHeight]).
-class Building extends MeshComponent {
-  Building(BuildingSpec spec)
+/// Состав группы:
+/// * корпус — [CuboidMesh] с текстурой окон/цоколя/карниза ([buildFacadeTexture]);
+/// * сталинка — карнизная полоса и четырёхскатная крыша-пирамида
+///   ([ConeMesh] с 4 сегмента, повёрнутая на 45°);
+/// * хрущёвка — плоская кровля-парапет чуть шире корпуса.
+///
+/// Низ здания приподнят на высоту тротуара ([CityMap.sidewalkHeight]).
+class Building extends Component3D {
+  Building(BuildingSpec spec, {required Texture facade})
     : _spec = spec,
       super(
-        mesh: CuboidMesh(
-          size: Vector3(spec.width, spec.height, spec.depth),
-          material: buildingMaterials[spec.colorIndex],
-        ),
-        position: Vector3(
-          spec.x,
-          CityMap.sidewalkHeight + spec.height / 2,
-          spec.z,
-        ),
+        position: Vector3(spec.x, CityMap.sidewalkHeight, spec.z),
+        children: _buildParts(spec, facade),
       );
 
   final BuildingSpec _spec;
 
-  /// Исходная спецификация здания (габариты, цвет) — пригодится для окон
-  /// и подсветки на поздних шагах.
+  /// Исходная спецификация здания (габариты, цвет, стиль) — пригодится для
+  /// окон и подсветки на поздних шагах.
   BuildingSpec get spec => _spec;
+
+  static List<Component3D> _buildParts(
+    BuildingSpec spec,
+    Texture facade,
+  ) {
+    final double w = spec.width;
+    final double h = spec.height;
+    final double d = spec.depth;
+
+    // Корпус: белый albedo, чтобы текстура фасада читалась без подмешивания
+    // цвета стены (цвет стен уже запечён в текстуру).
+    final MeshComponent body = MeshComponent(
+      mesh: CuboidMesh(
+        size: Vector3(w, h, d),
+        material: SpatialMaterial(
+          albedoColor: const Color(0xFFFFFFFF),
+          albedoTexture: facade,
+          metallic: 0.05,
+          roughness: 0.9,
+        ),
+      ),
+      position: Vector3(0, h / 2, 0),
+    );
+
+    return switch (spec.style) {
+      BuildingStyle.stalinka => <Component3D>[
+        body,
+        // Карниз: чуть более широкая полоса под самой крышей.
+        MeshComponent(
+          mesh: CuboidMesh(
+            size: Vector3(w + 0.5, 0.45, d + 0.5),
+            material: corniceMaterial,
+          ),
+          position: Vector3(0, h - 0.22, 0),
+        ),
+        // Крыша-пирамида: конус с 4 сегментами — ромбическое основание,
+        // повёрнутое на 45°, становится квадратом со стороной r*sqrt(2).
+        MeshComponent(
+          mesh: ConeMesh(
+            radius: (max(w, d) + 0.8) * 0.72,
+            height: 2.6,
+            segments: 4,
+            material: stalinkaRoofMaterial,
+          ),
+          position: Vector3(0, h, 0),
+          rotation: Quaternion.axisAngle(Vector3(0, 1, 0), pi / 4),
+        ),
+      ],
+      BuildingStyle.khrushchyovka => <Component3D>[
+        body,
+        // Плоская кровля с парапетом: плита чуть шире корпуса.
+        MeshComponent(
+          mesh: CuboidMesh(
+            size: Vector3(w + 0.3, 0.35, d + 0.3),
+            material: parapetMaterial,
+          ),
+          position: Vector3(0, h + 0.17, 0),
+        ),
+      ],
+    };
+  }
 }
