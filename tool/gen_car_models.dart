@@ -342,19 +342,22 @@ void writeCar(Directory dir, CarConfig car) {
   final String obj = mb.build();
   File('${dir.path}/${car.fileName}.obj').writeAsStringSync(obj);
 
+  // ВАЖНО: шейдер flame_3d в конце применяет гамма-коррекцию pow(c, 1/2.2),
+  // поэтому albedo задаётся в ЛИНЕЙНОМ пространстве: sRGB^2.2. Иначе цвета
+  // выводятся washed-out (серыми). Значения ниже = (sRGB-цель)^2.2.
   final String mtl = <String>[
     'newmtl body',
     'Kd ${car.bodyColor[0]} ${car.bodyColor[1]} ${car.bodyColor[2]}',
     'newmtl glass',
-    'Kd 0.169 0.169 0.2',
+    'Kd 0.007 0.016 0.032', // тёмно-синее стекло (#1A2733)
     'newmtl chrome',
     'Kd 0.796 0.816 0.839',
     'newmtl light',
     'Kd 1 0.914 0.659',
     'newmtl taillight',
-    'Kd 0.702 0.227 0.227',
+    'Kd 0.66 0.023 0.023', // насыщенный красный (#D32F2F)
     'newmtl dark',
-    'Kd 0.227 0.227 0.259',
+    'Kd 0.02 0.02 0.028', // тёмная отделка (#2A2A30)
     '',
   ].join('\n');
   File('${dir.path}/${car.fileName}.mtl').writeAsStringSync(mtl);
@@ -378,7 +381,7 @@ void main() {
     dir,
     CarConfig(
       fileName: 'pobeda',
-      bodyColor: <double>[0.165, 0.29, 0.22], // тёмно-зелёный 0xFF2A4A38
+      bodyColor: <double>[0.007, 0.259, 0.066], // насыщенный зелёный (#1B8A4A)
       sections: <Section>[
         Section(-2.25, 0.72, 0.35, 0.85, 4),
         Section(-1.90, 0.82, 0.32, 0.95, 4),
@@ -425,7 +428,7 @@ void main() {
     dir,
     CarConfig(
       fileName: 'zaz966',
-      bodyColor: <double>[0.914, 0.933, 0.945], // белый 0xFFE9EEF1
+      bodyColor: <double>[0.893, 0.927, 0.942], // холодный белый (#F2F6F8)
       sections: <Section>[
         Section(-1.865, 0.42, 0.40, 0.72, 2.8), // корма
         Section(-1.50, 0.62, 0.34, 0.90, 2.8),
@@ -475,7 +478,7 @@ void main() {
     dir,
     CarConfig(
       fileName: 'volga21',
-      bodyColor: <double>[0.106, 0.106, 0.129], // чёрный 0xFF1B1B21
+      bodyColor: <double>[0.01, 0.01, 0.022], // глубокий чёрный-синий (#20202B)
       sections: <Section>[
         Section(-2.39, 0.80, 0.38, 0.90, 5), // багажник (корма)
         Section(-2.00, 0.86, 0.34, 0.98, 5),
@@ -524,7 +527,7 @@ void main() {
     dir,
     CarConfig(
       fileName: 'vaz2101',
-      bodyColor: <double>[0.51, 0.706, 0.863], // голубой 0xFF82B4DC
+      bodyColor: <double>[0.026, 0.335, 0.686], // яркий голубой (#2E9BD6)
       sections: <Section>[
         Section(-2.035, 0.72, 0.36, 0.85, 4.5), // багажник (корма)
         Section(-1.60, 0.78, 0.32, 0.92, 4.5),

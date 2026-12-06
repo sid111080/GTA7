@@ -13,24 +13,36 @@ import 'city_map.dart';
 //    жёлтый, кирпич/терракота, тёпло-серая штукатурка);
 //  * хрущёвки — окрашенные панельные плиты (серые, голубые, жёлтые,
 //    розовато-бежевые, светло-зелёные тона).
+//
+// ВАЖНО: шейдер flame_3d в конце применяет гамма-коррекцию pow(c, 1/2.2),
+// поэтому все цвета рисуются в ЛИНЕЙНОМ пространстве (sRGB^2.2) — иначе они
+// выводятся washed-out серыми.
 // ---------------------------------------------------------------------------
 
-/// Цвета стен сталинок.
-const List<Color> stalinkaWallColors = <Color>[
-  Color(0xFFE8DCC0), // бежевый камень
-  Color(0xFFF2E8D5), // кремовая штукатурка
-  Color(0xFFEED9A0), // бледно-жёлтый
-  Color(0xFFC97B5A), // кирпич / терракота
-  Color(0xFFDDD5C8), // тёпло-серая штукатурка
+/// Переводит цвет из sRGB в линейное пространство (c^2.2).
+Color srgbToLinear(Color c) => Color.fromARGB(
+  (c.a * 255).round(),
+  (255 * math.pow(c.r, 2.2)).round(),
+  (255 * math.pow(c.g, 2.2)).round(),
+  (255 * math.pow(c.b, 2.2)).round(),
+);
+
+/// Цвета стен сталинок (в линейном пространстве).
+final List<Color> stalinkaWallColors = <Color>[
+  srgbToLinear(const Color(0xFFE8DCC0)), // бежевый камень
+  srgbToLinear(const Color(0xFFF2E8D5)), // кремовая штукатурка
+  srgbToLinear(const Color(0xFFEED9A0)), // бледно-жёлтый
+  srgbToLinear(const Color(0xFFC97B5A)), // кирпич / терракота
+  srgbToLinear(const Color(0xFFDDD5C8)), // тёпло-серая штукатурка
 ];
 
-/// Цвета панелей хрущёвок.
-const List<Color> khrushchyovkaWallColors = <Color>[
-  Color(0xFFB9B9B2), // серая панель
-  Color(0xFFAFC3CC), // бледно-голубая
-  Color(0xFFE0D6A8), // бледно-жёлтая
-  Color(0xFFD6BFAE), // розовато-бежевая
-  Color(0xFFBCC8B4), // светло-зелёная
+/// Цвета панелей хрущёвок (в линейном пространстве).
+final List<Color> khrushchyovkaWallColors = <Color>[
+  srgbToLinear(const Color(0xFFB9B9B2)), // серая панель
+  srgbToLinear(const Color(0xFFAFC3CC)), // бледно-голубая
+  srgbToLinear(const Color(0xFFE0D6A8)), // бледно-жёлтая
+  srgbToLinear(const Color(0xFFD6BFAE)), // розовато-бежевая
+  srgbToLinear(const Color(0xFFBCC8B4)), // светло-зелёная
 ];
 
 /// Цвет стен здания по его спецификации.
@@ -42,11 +54,11 @@ Color wallColorOf(BuildingSpec spec) {
   return palette[spec.colorIndex % palette.length];
 }
 
-// Общие цвета деталей фасада.
-const Color _glass = Color(0xFF2C3A4A); // тёмно-синее стекло
-const Color _glassLight = Color(0xFF46586B); // блик на стекле
-const Color _frame = Color(0xFFF5F1E6); // белые рамы/наличники
-const Color _plinth = Color(0xFF6E6E68); // тёмный цоколь
+// Общие цвета деталей фасада (в линейном пространстве).
+final Color _glass = srgbToLinear(const Color(0xFF2C3A4A)); // тёмно-синее стекло
+final Color _glassLight = srgbToLinear(const Color(0xFF46586B)); // блик на стекле
+final Color _frame = srgbToLinear(const Color(0xFFF5F1E6)); // белые рамы/наличники
+final Color _plinth = srgbToLinear(const Color(0xFF6E6E68)); // тёмный цоколь
 
 /// Сторона текстуры фасада в пикселях.
 const int _textureSize = 512;
@@ -104,7 +116,7 @@ void _drawStalinka(Canvas canvas, BuildingSpec spec) {
   const double firstFloor = 4.2;
   canvas.drawRect(
     Rect.fromLTWH(0, 0, _textureSize.toDouble(), firstFloor * sy),
-    Paint()..color = const Color(0x33000000),
+    Paint()..color = srgbToLinear(const Color(0x33000000)),
   );
 
   final int firstCols = (w / 3.4).round().clamp(3, 6);
@@ -149,7 +161,11 @@ void _drawStalinka(Canvas canvas, BuildingSpec spec) {
       _textureSize.toDouble(),
       cornice * sy,
     ),
-    Paint()..color = Color.alphaBlend(const Color(0x66FFFFFF), wallColorOf(spec)),
+    Paint()
+      ..color = Color.alphaBlend(
+        srgbToLinear(const Color(0x66FFFFFF)),
+        wallColorOf(spec),
+      ),
   );
 }
 
@@ -280,7 +296,7 @@ void _drawKhrushchyovka(Canvas canvas, BuildingSpec spec) {
 
   // Стыки панелей: вертикальные швы каждые 2.5 м и горизонтальные по этажам.
   final Paint seam = Paint()
-    ..color = const Color(0x2E000000)
+    ..color = srgbToLinear(const Color(0x2E000000))
     ..strokeWidth = 0.05 * math.min(sx, sy)
     ..style = PaintingStyle.stroke;
   for (double m = 2.5; m < w; m += 2.5) {
@@ -342,12 +358,12 @@ void _drawLoggia(
     height: rowH * sy * 0.92,
   );
   // Утопленная панель чуть темнее стены.
-  canvas.drawRect(panel, Paint()..color = const Color(0x26000000));
+  canvas.drawRect(panel, Paint()..color = srgbToLinear(const Color(0x26000000)));
   // Рамка лоджии.
   canvas.drawRect(
     panel,
     Paint()
-      ..color = const Color(0x40000000)
+      ..color = srgbToLinear(const Color(0x40000000))
       ..style = PaintingStyle.stroke
       ..strokeWidth = 0.06 * math.min(sx, sy),
   );

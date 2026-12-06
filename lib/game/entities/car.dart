@@ -15,14 +15,18 @@ import 'car_models.dart';
 // загруженная 3D-модель (см. tool/gen_car_models.dart).
 // ---------------------------------------------------------------------------
 
+// ВАЖНО: шейдер flame_3d в конце применяет гамма-коррекцию pow(c, 1/2.2),
+// поэтому albedo задаётся в ЛИНЕЙНОМ пространстве (sRGB^2.2) — иначе цвета
+// выводятся washed-out серыми. Значения ниже = (sRGB-цель)^2.2.
+
 final SpatialMaterial _wheelMaterial = SpatialMaterial(
-  albedoColor: const Color(0xFF1A1A1A),
+  albedoColor: const Color(0xFF050505), // тёмная резина (#0D0D0D на экране)
   metallic: 0.0,
   roughness: 0.9,
 );
 
 final UnlitMaterial _carShadowMaterial = UnlitMaterial(
-  albedoColor: const Color(0xFF1E1E1E),
+  albedoColor: const Color(0xFF020202), // тёмная тень (#0A0A0A на экране)
 );
 
 final CylinderMesh _wheelMesh = CylinderMesh(

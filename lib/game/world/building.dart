@@ -11,26 +11,27 @@ import 'facade.dart';
 // ---------------------------------------------------------------------------
 // Материалы деталей зданий (крыши, карнизы, парапеты).
 //
-// Создаются один раз и переиспользуются всеми зданиями своего типа.
+// Создаются один раз и переиспользуются всеми зданиями своего типа. Цвета
+// задаются в линейном пространстве (srgbToLinear) — см. facade.dart.
 // ---------------------------------------------------------------------------
 
 /// Коричнево-зелёная кровля сталинок (типичное metal/шифер).
 final SpatialMaterial stalinkaRoofMaterial = SpatialMaterial(
-  albedoColor: const Color(0xFF55685A),
+  albedoColor: srgbToLinear(const Color(0xFF55685A)),
   metallic: 0.15,
   roughness: 0.8,
 );
 
 /// Белёный карниз сталинки.
 final SpatialMaterial corniceMaterial = SpatialMaterial(
-  albedoColor: const Color(0xFFF0EAD8),
+  albedoColor: srgbToLinear(const Color(0xFFF0EAD8)),
   metallic: 0.0,
   roughness: 0.9,
 );
 
 /// Серая плоская кровля хрущёвки с парапетом.
 final SpatialMaterial parapetMaterial = SpatialMaterial(
-  albedoColor: const Color(0xFF8A8A85),
+  albedoColor: srgbToLinear(const Color(0xFF8A8A85)),
   metallic: 0.0,
   roughness: 0.9,
 );

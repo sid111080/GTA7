@@ -36,6 +36,7 @@ dependencies:
   cupertino_icons: ^1.0.8
   flame_3d: ^0.3.2
   flame: ^1.38.2
+  audioplayers: ^6.1.0
 
 dev_dependencies:
   flutter_test:
@@ -62,6 +63,8 @@ flutter:
   # 3D-модели машин (генерируются скриптом tool/gen_car_models.dart).
   assets:
     - assets/models/
+    # Процедурные звуки (генерируются скриптом tool/gen_sounds.dart).
+    - assets/sounds/
 
   # To add assets to your application, add an assets section, like this:
   # assets:

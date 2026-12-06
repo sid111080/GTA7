@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../game/moscow_game.dart';
 import '../game/systems/input_system.dart';
 import '../game/systems/mission_system.dart';
+import 'minimap.dart';
 
 /// HUD поверх 3D-сцены: верхняя панель (счёт, здоровье, статус миссии,
 /// таймер), экранный джойстик слева снизу, кнопка посадки справа снизу и
@@ -30,6 +31,12 @@ class Hud extends StatelessWidget {
           right: 12,
           child: _TopBar(game: game),
         ),
+        // Мини-карта справа под верхней панелью.
+        Positioned(
+          top: 68,
+          right: 12,
+          child: Minimap(game: game),
+        ),
         // Виртуальный джойстик слева снизу.
         Positioned(
           left: 24,
@@ -41,6 +48,18 @@ class Hud extends StatelessWidget {
           right: 24,
           bottom: 24,
           child: _EnterExitButton(game: game),
+        ),
+        // Клаксон над кнопкой посадки/высадки.
+        Positioned(
+          right: 32,
+          bottom: 100,
+          child: _HornButton(game: game),
+        ),
+        // Настройки под мини-картой.
+        Positioned(
+          right: 12,
+          top: 226,
+          child: _SettingsButton(game: game),
         ),
         // Экран победы/поражения поверх всего (пока миссия активна — пустой).
         _MissionEndOverlay(game: game),
@@ -172,6 +191,19 @@ class _TopBarState extends State<_TopBar> {
                   : Colors.white,
               fontSize: 22,
               fontWeight: FontWeight.bold,
+            ),
+          ),
+          const SizedBox(width: 16),
+          // FPS (цель Шага 4 — стабильные 60).
+          Text(
+            '${game.fps} FPS',
+            style: TextStyle(
+              color: game.fps >= 55
+                  ? Colors.white38
+                  : game.fps >= 30
+                  ? Colors.amber
+                  : const Color(0xFFE74C3C),
+              fontSize: 14,
             ),
           ),
         ],
@@ -468,6 +500,138 @@ class _EnterExitButtonState extends State<_EnterExitButton> {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// Кнопка клаксона (гудок по тапу; на клавиатуре — H).
+class _HornButton extends StatelessWidget {
+  const _HornButton({required this.game});
+
+  final MoscowGame game;
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: game.honk,
+      child: Container(
+        width: 56,
+        height: 56,
+        decoration: const BoxDecoration(
+          color: Color(0xFFB8860B),
+          shape: BoxShape.circle,
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black38,
+              blurRadius: 8,
+              offset: Offset(0, 3),
+            ),
+          ],
+        ),
+        child: const Icon(Icons.campaign, color: Colors.white, size: 28),
+      ),
+    );
+  }
+}
+
+/// Кнопка настроек: открывает диалог с переключателями (звук, день/ночь,
+/// мини-карта). Состояние пишется прямо в [MoscowGame] — виджеты игры
+/// опрашивают его своими таймерами.
+class _SettingsButton extends StatelessWidget {
+  const _SettingsButton({required this.game});
+
+  final MoscowGame game;
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: () => _showSettings(context),
+      child: Container(
+        width: 44,
+        height: 44,
+        decoration: BoxDecoration(
+          color: Colors.black.withValues(alpha: 0.55),
+          shape: BoxShape.circle,
+          border: Border.all(color: const Color(0xFF55555E)),
+        ),
+        child: const Icon(Icons.settings, color: Colors.white70, size: 24),
+      ),
+    );
+  }
+
+  void _showSettings(BuildContext context) {
+    showDialog<void>(
+      context: context,
+      builder: (BuildContext dialogContext) {
+        return StatefulBuilder(
+          builder: (BuildContext context, StateSetter setState) {
+            return AlertDialog(
+              backgroundColor: const Color(0xFF1E1E28),
+              title: const Text(
+                'Настройки',
+                style: TextStyle(color: Colors.white),
+              ),
+              content: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  _SwitchRow(
+                    label: 'Звук',
+                    value: game.sound.enabled,
+                    onChanged: (bool v) => setState(() {
+                      game.sound.enabled = v;
+                      if (!v) {
+                        game.sound.engineOff();
+                      }
+                    }),
+                  ),
+                  _SwitchRow(
+                    label: 'День/ночь',
+                    value: game.dayNightEnabled,
+                    onChanged: (bool v) =>
+                        setState(() => game.dayNightEnabled = v),
+                  ),
+                  _SwitchRow(
+                    label: 'Мини-карта',
+                    value: game.minimapEnabled,
+                    onChanged: (bool v) =>
+                        setState(() => game.minimapEnabled = v),
+                  ),
+                ],
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.of(dialogContext).pop(),
+                  child: const Text('Закрыть'),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+  }
+}
+
+/// Строка переключателя в диалоге настроек.
+class _SwitchRow extends StatelessWidget {
+  const _SwitchRow({
+    required this.label,
+    required this.value,
+    required this.onChanged,
+  });
+
+  final String label;
+  final bool value;
+  final ValueChanged<bool> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    return SwitchListTile(
+      title: Text(label, style: const TextStyle(color: Colors.white)),
+      value: value,
+      onChanged: onChanged,
+      activeThumbColor: const Color(0xFF4CD964),
+      contentPadding: EdgeInsets.zero,
     );
   }
 }

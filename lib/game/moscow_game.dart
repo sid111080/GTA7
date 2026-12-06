@@ -13,10 +13,13 @@ import 'package:flutter/services.dart';
 
 import 'entities/car.dart';
 import 'entities/car_models.dart';
+import 'entities/pedestrian.dart';
 import 'entities/player.dart';
 import 'follow_camera.dart';
+import 'systems/day_night.dart';
 import 'systems/input_system.dart';
 import 'systems/mission_system.dart';
+import 'systems/sound_system.dart';
 import 'systems/traffic_system.dart';
 import 'world/building.dart';
 import 'world/city_map.dart';
@@ -117,6 +120,50 @@ class MoscowGame extends FlameGame3D<World3D, FollowCamera3D>
   /// ИИ трафика (управляет машинами с aiControlled = true).
   late final TrafficSystem traffic;
 
+  /// Пешеходы-NPC, обходящие тротуары кварталов и разбегающиеся от машин.
+  late final List<Pedestrian> pedestrians;
+
+  /// Мир собран: машины и пешеходы созданы, сцена в мире. HUD-виджеты,
+  /// опрашивающие состояние таймером (мини-карта), используют этот флаг,
+  /// чтобы не дергать late-поля до конца [onLoad].
+  bool worldReady = false;
+
+  /// Цикл дня и ночи (солнце по дуге, освещение меняется по яркости).
+  final DayNightCycle dayNight = DayNightCycle();
+
+  /// Звук: двигатель и клаксон (ассеты — tool/gen_sounds.dart).
+  final SoundSystem sound = SoundSystem();
+
+  /// Двигатель сейчас звучит (игрок за рулём) — для корректного выключения.
+  bool _engineWasOn = false;
+
+  // --- Настройки (переключаются в HUD) ------------------------------------
+
+  /// Включён ли цикл дня/ночи (выключен — всегда день).
+  bool dayNightEnabled = true;
+
+  /// Включена ли мини-карта.
+  bool minimapEnabled = true;
+
+  // --- Производительность: счётчик FPS ------------------------------------
+
+  int _fpsFrames = 0;
+  double _fpsElapsed = 0;
+
+  /// Кадров в секунду (обновляется раз в секунду) — для проверки цели 60 FPS.
+  int fps = 0;
+
+  // Источники света сцены — чистые данные [Light] в списке света мира, а не
+  // LightComponent-ы: структурные изменения дерева компонентов во время
+  // update() ломали обновление игровых сущностей (проверено экспериментом).
+  // List[Light] мира мутируется через world.addLight/removeLight — это
+  // штатный API; позицию солнца ([Light.position] мутабельна) двигаем
+  // каждый кадр, а неизменяемые [LightSource] (color/intensity) заменяем
+  // новыми объектами при смене квантованного шага яркости.
+  Light? _ambientLight;
+  Light? _sunLight;
+  int _lightStep = -1;
+
   /// Система миссий: посылки, доставка, таймер, счёт, здоровье.
   final MissionSystem mission;
 
@@ -178,6 +225,9 @@ class MoscowGame extends FlameGame3D<World3D, FollowCamera3D>
     }
     _createCars(bodyModels);
     _buildWorld(textures);
+    // Звук грузится последним и не роняет игру при отсутствии аудио.
+    await sound.load();
+    worldReady = true;
   }
 
   /// Создаёт паркованные машины и трафик из загруженных моделей кузовов.
@@ -292,15 +342,42 @@ class MoscowGame extends FlameGame3D<World3D, FollowCamera3D>
     components.add(player);
     components.addAll(cars);
 
-    // Освещение: мягкий дневной ambient + точечное «солнце» сверху.
-    // Направленного света в движке пока нет, поэтому солнце — point-источник;
-    // базовую видимость гарантирует ambient.
-    components.add(LightComponent.ambient(intensity: 1.2));
-    components.add(
-      LightComponent.point(position: Vector3(25, 55, 25), intensity: 900),
-    );
+    // Пешеходы-NPC: обходят кольца тротуаров кварталов, разбегаются от машин.
+    final pedRng = Random(42);
+    pedestrians = <Pedestrian>[
+      for (var i = 0; i < 16; i++)
+        Pedestrian.random(city: city, cars: cars, rng: pedRng),
+    ];
+    components.addAll(pedestrians);
 
     world.addAll(components);
+
+    // Освещение: мягкий дневной ambient + точечное «солнце» сверху.
+    // Направленного света в движке пока нет, поэтому солнце — point-источник;
+    // базовую видимость гарантирует ambient. Источники — чистые данные [Light]
+    // в списке света мира (без компонентов): цикл дня/ночи заменяет их,
+    // не трогая дерево компонентов.
+    _ambientLight = Light(
+      position: Vector3.zero(),
+      source: AmbientLight(
+        color: const Color(0xFFFFFFFF),
+        intensity: 1.2,
+      ),
+    );
+    _sunLight = Light(
+      position: Vector3(25, 55, 25),
+      source: PointLight(
+        color: const Color(0xFFFFF4E0),
+        intensity: 900,
+      ),
+    );
+    // addLight/removeLight помечены @internal во flame_3d, но публичного
+    // способа управлять светом без компонентов нет, а компоненты ломают
+    // обновление сущностей (см. комментарий к полям _ambientLight/_sunLight).
+    // ignore: invalid_use_of_internal_member
+    world.addLight(_ambientLight!);
+    // ignore: invalid_use_of_internal_member
+    world.addLight(_sunLight!);
   }
 
   /// Игровой цикл: трафик шагает своими машинами, игра — остальными; камера
@@ -309,8 +386,33 @@ class MoscowGame extends FlameGame3D<World3D, FollowCamera3D>
   void update(double dt) {
     super.update(dt);
 
+    // Счётчик FPS: кадр раз в секунду.
+    _fpsFrames++;
+    _fpsElapsed += dt;
+    if (_fpsElapsed >= 1.0) {
+      fps = _fpsFrames;
+      _fpsFrames = 0;
+      _fpsElapsed -= 1.0;
+    }
+
     // Миссия: таймер, подбор посылок, доставка, урон от наезда.
     _updateMission(dt);
+
+    // День/ночь: солнце по дуге, освещение по яркости.
+    if (dayNightEnabled) {
+      dayNight.update(dt);
+    }
+    _updateDayNight();
+
+    // Звук двигателя: только за рулём; при выходе — тишина.
+    final Car? drivenCar = playerCar;
+    if (drivenCar != null) {
+      _engineWasOn = true;
+      sound.updateEngine(drivenCar.speed, Car.maxSpeed);
+    } else if (_engineWasOn) {
+      _engineWasOn = false;
+      sound.engineOff();
+    }
 
     // Трафик обновляет (и шагает) машины с aiControlled = true.
     traffic.update(dt, cars, city);
@@ -354,6 +456,9 @@ class MoscowGame extends FlameGame3D<World3D, FollowCamera3D>
     _markAabbDirtyTree(player);
     for (final car in cars) {
       _markAabbDirtyTree(car);
+    }
+    for (final ped in pedestrians) {
+      _markAabbDirtyTree(ped);
     }
   }
 
@@ -410,6 +515,70 @@ class MoscowGame extends FlameGame3D<World3D, FollowCamera3D>
     }
   }
 
+  /// Шаг цикла дня/ночи: солнце двигается по дуге каждый кадр, а источники
+  /// света заменяются при смене квантованного шага яркости (color/intensity
+  /// источника во flame_3d неизменяемы; 20 шагов на цикл — переходы
+  /// незаметны). Ночью ambient — тёмно-синий «лунный», днём — белый.
+  void _updateDayNight() {
+    // Выключенный цикл — всегда светлый день.
+    final double b = dayNightEnabled ? dayNight.brightness : 1.0;
+    final (double sx, double sy, double sz) = dayNightEnabled
+        ? dayNight.sunPosition
+        : (25.0, 55.0, 25.0);
+
+    // Позиция солнца мутабельна — двигаем каждый кадр.
+    _sunLight?.position.setValues(sx, sy, sz);
+
+    // Неизменяемые источники (color/intensity) заменяются при смене
+    // квантованного шага яркости (20 шагов на цикл — переходы незаметны).
+    // Это мутация списка света мира, а не дерева компонентов: обновление
+    // игровых сущностей не затрагивается.
+    final int step = (b * 20).round();
+    if (step == _lightStep) {
+      return;
+    }
+    _lightStep = step;
+
+    final Light? oldAmbient = _ambientLight;
+    final Light? oldSun = _sunLight;
+    if (oldAmbient != null) {
+      // ignore: invalid_use_of_internal_member
+      world.removeLight(oldAmbient);
+    }
+    if (oldSun != null) {
+      // ignore: invalid_use_of_internal_member
+      world.removeLight(oldSun);
+    }
+
+    _ambientLight = Light(
+      position: Vector3.zero(),
+      source: AmbientLight(
+        intensity: 0.4 + 0.8 * b,
+        color: Color.lerp(
+          const Color(0xFF3A4668), // ночной тёмно-синий
+          const Color(0xFFFFFFFF), // дневной белый
+          b,
+        )!,
+      ),
+    );
+    _sunLight = Light(
+      position: Vector3(sx, sy, sz),
+      source: PointLight(
+        intensity: 900 * b,
+        color: Color.lerp(
+          const Color(0xFF8FA8D8), // холодная «луна»
+          const Color(0xFFFFF4E0), // тёплое дневное солнце
+          b,
+        )!,
+      ),
+    );
+
+    // ignore: invalid_use_of_internal_member
+    world.addLight(_ambientLight!);
+    // ignore: invalid_use_of_internal_member
+    world.addLight(_sunLight!);
+  }
+
   /// Рестарт миссии после победы/поражения: свежие таймер, счёт и здоровье,
   /// все маркеры посылок видны, игрок возвращается в центр карты.
   void restartMission() {
@@ -428,6 +597,18 @@ class MoscowGame extends FlameGame3D<World3D, FollowCamera3D>
     camera.following = player.position;
     camera.zoomSpeed = 0;
     camera.chaseHeading = null;
+  }
+
+  /// Гудок клаксона: клавиша H и экранная кнопка HUD.
+  void honk() {
+    sound.honk();
+  }
+
+  /// Освобождение ресурсов игры: плееры звука.
+  @override
+  void onDispose() {
+    sound.dispose();
+    super.onDispose();
   }
 
   /// Рекурсивно помечает «грязными» AABB компонента и всех его потомков.
@@ -502,6 +683,13 @@ class MoscowGame extends FlameGame3D<World3D, FollowCamera3D>
     if (event is KeyDownEvent &&
         event.logicalKey == LogicalKeyboardKey.keyE) {
       toggleEnterExit();
+      return KeyEventResult.handled;
+    }
+
+    // H — гудок клаксона.
+    if (event is KeyDownEvent &&
+        event.logicalKey == LogicalKeyboardKey.keyH) {
+      honk();
       return KeyEventResult.handled;
     }
 

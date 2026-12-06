@@ -53,7 +53,9 @@
       "Bash(screencapture *)",
       "Bash(rmdir *)",
       "Bash(do *)",
-      "Bash(done)"
+      "Bash(done)",
+      "Bash(./build/macos/build/products/debug/moscow_gta.app/contents/macos/moscow_gta)",
+      "Bash(osascript *)"
     ]
   },
   "$version": 4
