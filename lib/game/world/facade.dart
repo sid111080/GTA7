@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'dart:math' show Random;
 import 'dart:ui';
 
 import 'package:flame_3d/resources.dart';
@@ -60,16 +61,29 @@ final Color _glassLight = srgbToLinear(const Color(0xFF46586B)); // блик н�
 final Color _frame = srgbToLinear(const Color(0xFFF5F1E6)); // белые рамы/наличники
 final Color _plinth = srgbToLinear(const Color(0xFF6E6E68)); // тёмный цоколь
 
+// Ночные цвета (линейное пространство): тёплый свет горящих окон, тёмное
+// стекло погасших и тёмно-синий тон стен/рам на ночь.
+final Color _litWindow = srgbToLinear(const Color(0xFFFFD98A));
+final Color _darkWindow = srgbToLinear(const Color(0xFF10141F));
+final Color _nightTint = srgbToLinear(const Color(0xB30A0E1E));
+
 /// Сторона текстуры фасада в пикселях.
 const int _textureSize = 512;
 
 /// Генерирует текстуру фасада для здания [spec].
 ///
+/// [night] — ночной вариант: стены затемняются, часть окон горит тёплым
+/// светом (решение детерминировано координатами здания — днём и ночью
+/// «горят» одни и те же окна).
+///
 /// Рисуется canvas-ом (окна, цоколь, карниз, стыки панелей) и загружается на
 /// GPU как [ImageTexture]; накладывается на все четыре стены бокса, поэтому
 /// сетка окон растягивается под разную ширину граней — для low-poly это не
 /// критично.
-Future<Texture> buildFacadeTexture(BuildingSpec spec) async {
+Future<Texture> buildFacadeTexture(
+  BuildingSpec spec, {
+  bool night = false,
+}) async {
   final PictureRecorder recorder = PictureRecorder();
   final Canvas canvas = Canvas(recorder);
 
@@ -80,11 +94,16 @@ Future<Texture> buildFacadeTexture(BuildingSpec spec) async {
     ..translate(0, _textureSize.toDouble())
     ..scale(1, -1);
 
+  // Детерминированный «случай» горящих окон: зерно от координат здания.
+  final Random rng = Random(
+    (spec.x * 97).round() ^ (spec.z * 131).round() ^ spec.colorIndex,
+  );
+
   switch (spec.style) {
     case BuildingStyle.stalinka:
-      _drawStalinka(canvas, spec);
+      _drawStalinka(canvas, spec, night: night, rng: rng);
     case BuildingStyle.khrushchyovka:
-      _drawKhrushchyovka(canvas, spec);
+      _drawKhrushchyovka(canvas, spec, night: night, rng: rng);
   }
 
   final Image image = await recorder.endRecording().toImage(
@@ -94,41 +113,72 @@ Future<Texture> buildFacadeTexture(BuildingSpec spec) async {
   return ImageTexture.create(image);
 }
 
+/// Стекло окна: днём — обычное, ночью — горящее или погасшее (по [rng]).
+Color _glassFor(bool night, Random rng, {double litChance = 0.55}) {
+  if (!night) {
+    return _glass;
+  }
+  return rng.nextDouble() < litChance ? _litWindow : _darkWindow;
+}
+
+/// Цвет рам/наличников: ночью затемняются общим тонированием.
+Color _frameFor(bool night) =>
+    night ? Color.alphaBlend(_nightTint, _frame) : _frame;
+
 // ---------------------------------------------------------------------------
 // Сталинка: высокий первый этаж с арочными окнами, сетка окон с наличниками,
 // светлая полоса карниза под крышей.
 // ---------------------------------------------------------------------------
 
-void _drawStalinka(Canvas canvas, BuildingSpec spec) {
+void _drawStalinka(
+  Canvas canvas,
+  BuildingSpec spec, {
+  required bool night,
+  required Random rng,
+}) {
   final double w = spec.width;
   final double h = spec.height;
   final double sx = _textureSize / w; // пикселей на метр по X
   final double sy = _textureSize / h; // пикселей на метр по Y
 
-  // Wall-фон.
+  // Фон стены: ночью — затемнён общим тонированием.
+  final Color wall = night
+      ? Color.alphaBlend(_nightTint, wallColorOf(spec))
+      : wallColorOf(spec);
   canvas.drawRect(
     Rect.fromLTWH(0, 0, _textureSize.toDouble(), _textureSize.toDouble()),
-    Paint()..color = wallColorOf(spec),
+    Paint()..color = wall,
   );
 
   // Первый этаж выше остальных (4.2 м) — под магазины и почтовые отделения;
-  // затемняем полосу и рисуем арочные окна.
+  // затемняем полосу и рисуем арочные окна. В магазинах ночью свет чаще.
   const double firstFloor = 4.2;
   canvas.drawRect(
     Rect.fromLTWH(0, 0, _textureSize.toDouble(), firstFloor * sy),
     Paint()..color = srgbToLinear(const Color(0x33000000)),
   );
 
+  final Color frame = _frameFor(night);
   final int firstCols = (w / 3.4).round().clamp(3, 6);
   for (int i = 0; i < firstCols; i++) {
     final double cx = (i + 0.5) * w / firstCols;
-    _drawArchedWindow(canvas, cx, sx, sy, width: 1.7, bottom: 0.7, top: 2.6);
+    _drawArchedWindow(
+      canvas,
+      cx,
+      sx,
+      sy,
+      width: 1.7,
+      bottom: 0.7,
+      top: 2.6,
+      glass: _glassFor(night, rng, litChance: 0.7),
+      frame: frame,
+    );
   }
 
   // Межэтажный белый поясок между первым и вторым этажами.
   canvas.drawRect(
     Rect.fromLTWH(0, firstFloor * sy, _textureSize.toDouble(), 0.25 * sy),
-    Paint()..color = _frame,
+    Paint()..color = frame,
   );
 
   // Сетка окон верхних этажей.
@@ -149,11 +199,13 @@ void _drawStalinka(Canvas canvas, BuildingSpec spec) {
         width: 1.5,
         height: 2.0,
         sill: true,
+        glass: _glassFor(night, rng),
+        frame: frame,
       );
     }
   }
 
-  // Карниз: светлая полоса под самой крышей.
+  // Карниз: светлая полоса под самой крышей (ночью — приглушённая).
   canvas.drawRect(
     Rect.fromLTWH(
       0,
@@ -163,13 +215,14 @@ void _drawStalinka(Canvas canvas, BuildingSpec spec) {
     ),
     Paint()
       ..color = Color.alphaBlend(
-        srgbToLinear(const Color(0x66FFFFFF)),
-        wallColorOf(spec),
+        night ? _nightTint : srgbToLinear(const Color(0x66FFFFFF)),
+        wall,
       ),
   );
 }
 
-/// Прямоугольное окно с белым наличником, подоконником и бликом на стекле.
+/// Прямоугольное окно с наличником, подоконником и бликом на стекле.
+/// [glass]/[frame] — цвета стекла и рамы (ночью стекло может «гореть»).
 void _drawWindow(
   Canvas canvas, {
   required double cx,
@@ -178,11 +231,13 @@ void _drawWindow(
   required double sy,
   required double width,
   required double height,
+  required Color glass,
+  required Color frame,
   bool sill = false,
 }) {
   final double ww = width * sx;
   final double wh = height * sy;
-  final Rect glass = Rect.fromCenter(
+  final Rect glassRect = Rect.fromCenter(
     center: Offset(cx * sx, cy * sy),
     width: ww,
     height: wh,
@@ -190,29 +245,32 @@ void _drawWindow(
 
   // Наличник (белая рамка чуть больше стекла).
   canvas.drawRect(
-    glass.inflate(0.12 * math.min(sx, sy)),
-    Paint()..color = _frame,
+    glassRect.inflate(0.12 * math.min(sx, sy)),
+    Paint()..color = frame,
   );
   // Стекло.
-  canvas.drawRect(glass, Paint()..color = _glass);
-  // Блик: светлый треугольник в верхнем левом углу стекла.
-  canvas.drawPath(
-    Path()
-      ..moveTo(glass.left, glass.top)
-      ..lineTo(glass.right, glass.top)
-      ..lineTo(glass.left, glass.bottom)
-      ..close(),
-    Paint()..color = _glassLight,
-  );
+  canvas.drawRect(glassRect, Paint()..color = glass);
+  // Блик: светлый треугольник в верхнем левом углу стекла (днём; горящее
+  // окно ночью блика не имеет).
+  if (glass == _glass) {
+    canvas.drawPath(
+      Path()
+        ..moveTo(glassRect.left, glassRect.top)
+        ..lineTo(glassRect.right, glassRect.top)
+        ..lineTo(glassRect.left, glassRect.bottom)
+        ..close(),
+      Paint()..color = _glassLight,
+    );
+  }
   if (sill) {
     // Подоконник: тонкая белая планка снизу.
     canvas.drawRect(
       Rect.fromCenter(
-        center: Offset(glass.center.dx, glass.bottom + 0.08 * sy),
+        center: Offset(glassRect.center.dx, glassRect.bottom + 0.08 * sy),
         width: ww * 1.25,
         height: 0.16 * sy,
       ),
-      Paint()..color = _frame,
+      Paint()..color = frame,
     );
   }
 }
@@ -226,6 +284,8 @@ void _drawArchedWindow(
   required double width,
   required double bottom,
   required double top,
+  required Color glass,
+  required Color frame,
 }) {
   final double ww = width * sx;
   final double x = cx * sx - ww / 2;
@@ -243,8 +303,8 @@ void _drawArchedWindow(
     ww,
   );
 
-  final Paint framePaint = Paint()..color = _frame;
-  final Paint glassPaint = Paint()..color = _glass;
+  final Paint framePaint = Paint()..color = frame;
+  final Paint glassPaint = Paint()..color = glass;
 
   // Наличник чуть больше проёма.
   canvas.drawRRect(
@@ -261,14 +321,16 @@ void _drawArchedWindow(
   // Стекло.
   canvas.drawRect(body, glassPaint);
   canvas.drawArc(archRect, math.pi, math.pi, true, glassPaint);
-  // Блик в арке.
-  canvas.drawArc(
-    archRect.deflate(ww * 0.25),
-    math.pi,
-    math.pi / 2,
-    true,
-    Paint()..color = _glassLight,
-  );
+  // Блик в арке (только у обычного стекла, не у горящего).
+  if (glass == _glass) {
+    canvas.drawArc(
+      archRect.deflate(ww * 0.25),
+      math.pi,
+      math.pi / 2,
+      true,
+      Paint()..color = _glassLight,
+    );
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -276,15 +338,24 @@ void _drawArchedWindow(
 // лоджиями, тёмный цоколь. Минимум декора.
 // ---------------------------------------------------------------------------
 
-void _drawKhrushchyovka(Canvas canvas, BuildingSpec spec) {
+void _drawKhrushchyovka(
+  Canvas canvas,
+  BuildingSpec spec, {
+  required bool night,
+  required Random rng,
+}) {
   final double w = spec.width;
   final double h = spec.height;
   final double sx = _textureSize / w;
   final double sy = _textureSize / h;
 
+  // Фон стены: ночью — затемнён общим тонированием.
+  final Color wall = night
+      ? Color.alphaBlend(_nightTint, wallColorOf(spec))
+      : wallColorOf(spec);
   canvas.drawRect(
     Rect.fromLTWH(0, 0, _textureSize.toDouble(), _textureSize.toDouble()),
-    Paint()..color = wallColorOf(spec),
+    Paint()..color = wall,
   );
 
   // Цоколь: тёмная полоса у земли.
@@ -318,6 +389,7 @@ void _drawKhrushchyovka(Canvas canvas, BuildingSpec spec) {
   }
 
   // Оконные ряды: чётные колонки — окна, нечётные — лоджии.
+  final Color frame = _frameFor(night);
   final int cols = (w / 2.8).round().clamp(3, 6);
   final double colW = w / cols;
   for (int r = 0; r < rows; r++) {
@@ -325,7 +397,18 @@ void _drawKhrushchyovka(Canvas canvas, BuildingSpec spec) {
     for (int c = 0; c < cols; c++) {
       final double cx = (c + 0.5) * colW;
       if (c.isOdd) {
-        _drawLoggia(canvas, cx: cx, rowY: rowY, rowH: rowH, colW: colW, sx: sx, sy: sy);
+        _drawLoggia(
+          canvas,
+          cx: cx,
+          rowY: rowY,
+          rowH: rowH,
+          colW: colW,
+          sx: sx,
+          sy: sy,
+          night: night,
+          rng: rng,
+          frame: frame,
+        );
       } else {
         _drawWindow(
           canvas,
@@ -335,6 +418,8 @@ void _drawKhrushchyovka(Canvas canvas, BuildingSpec spec) {
           sy: sy,
           width: 1.3,
           height: 1.6,
+          glass: _glassFor(night, rng),
+          frame: frame,
         );
       }
     }
@@ -350,6 +435,9 @@ void _drawLoggia(
   required double colW,
   required double sx,
   required double sy,
+  required bool night,
+  required Random rng,
+  required Color frame,
 }) {
   final double lw = 1.9 * sx;
   final Rect panel = Rect.fromCenter(
@@ -369,7 +457,7 @@ void _drawLoggia(
   );
   // Перила: три горизонтальные линии в нижней половине.
   final Paint rail = Paint()
-    ..color = _frame.withValues(alpha: 0.85)
+    ..color = frame.withValues(alpha: 0.85)
     ..strokeWidth = 0.05 * math.min(sx, sy);
   for (int i = 0; i < 3; i++) {
     final double y = panel.bottom - (i + 1) * panel.height * 0.14;
@@ -388,5 +476,7 @@ void _drawLoggia(
     sy: sy,
     width: 0.9,
     height: 1.0,
+    glass: _glassFor(night, rng),
+    frame: frame,
   );
 }

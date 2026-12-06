@@ -46,22 +46,43 @@ final SpatialMaterial parapetMaterial = SpatialMaterial(
 ///
 /// Низ здания приподнят на высоту тротуара ([CityMap.sidewalkHeight]).
 class Building extends Component3D {
-  Building(BuildingSpec spec, {required Texture facade})
-    : _spec = spec,
-      super(
-        position: Vector3(spec.x, CityMap.sidewalkHeight, spec.z),
-        children: _buildParts(spec, facade),
-      );
+  factory Building(BuildingSpec spec, {required Texture facade}) {
+    final bodyMaterial = SpatialMaterial(
+      albedoColor: const Color(0xFFFFFFFF),
+      albedoTexture: facade,
+      metallic: 0.05,
+      roughness: 0.9,
+    );
+    return Building._(
+      spec: spec,
+      bodyMaterial: bodyMaterial,
+      parts: _buildParts(spec, bodyMaterial),
+    );
+  }
+
+  Building._({
+    required BuildingSpec spec,
+    required this.bodyMaterial,
+    required List<Component3D> parts,
+  }) : _spec = spec,
+       super(
+         position: Vector3(spec.x, CityMap.sidewalkHeight, spec.z),
+         children: parts,
+       );
 
   final BuildingSpec _spec;
 
-  /// Исходная спецификация здания (габариты, цвет, стиль) — пригодится для
-  /// окон и подсветки на поздних шагах.
+  /// Материал корпуса здания: цикл дня/ночи подменяет в нём текстуру фасада
+  /// на ночной вариант с горящими окнами (albedoTexture мутабелен; мутация
+  /// материала, а не дерева компонентов — безопасно).
+  final SpatialMaterial bodyMaterial;
+
+  /// Исходная спецификация здания (габариты, цвет, стиль).
   BuildingSpec get spec => _spec;
 
   static List<Component3D> _buildParts(
     BuildingSpec spec,
-    Texture facade,
+    SpatialMaterial bodyMaterial,
   ) {
     final double w = spec.width;
     final double h = spec.height;
@@ -70,15 +91,7 @@ class Building extends Component3D {
     // Корпус: белый albedo, чтобы текстура фасада читалась без подмешивания
     // цвета стены (цвет стен уже запечён в текстуру).
     final MeshComponent body = MeshComponent(
-      mesh: CuboidMesh(
-        size: Vector3(w, h, d),
-        material: SpatialMaterial(
-          albedoColor: const Color(0xFFFFFFFF),
-          albedoTexture: facade,
-          metallic: 0.05,
-          roughness: 0.9,
-        ),
-      ),
+      mesh: CuboidMesh(size: Vector3(w, h, d), material: bodyMaterial),
       position: Vector3(0, h / 2, 0),
     );
 
