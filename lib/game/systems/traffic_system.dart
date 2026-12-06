@@ -32,22 +32,55 @@ class TrafficSystem {
   /// Целевая скорость трафика, м/с (ниже максимальной скорости машины).
   static const double _targetSpeed = 8.0;
 
-  /// Кольцевые маршруты: списки точек (x, z) вдоль центров улиц. Сетка улиц
-  /// симметрична, поэтому кольца строятся по центрам дорог из [CityMap].
+  /// Кольцевые маршруты: списки точек (x, z) вдоль центров улиц — углы
+  /// перекрёстков и середины сторон, чтобы машины равномерно распределялись
+  /// по кольцу. Сетка улиц симметрична, поэтому кольца строятся по центрам
+  /// дорог из [CityMap] (улицы на x/z = 0, ±26, ±52).
   static final List<List<Vector2>> routes = <List<Vector2>>[
     // Кольцо вокруг центральных кварталов (улицы x=±26, z=±26).
     <Vector2>[
       Vector2(-26, -26),
+      Vector2(0, -26),
       Vector2(26, -26),
+      Vector2(26, 0),
       Vector2(26, 26),
+      Vector2(0, 26),
       Vector2(-26, 26),
+      Vector2(-26, 0),
     ],
     // Внешнее кольцо (краевые улицы x=±52, z=±52).
     <Vector2>[
       Vector2(-52, -52),
+      Vector2(0, -52),
       Vector2(52, -52),
+      Vector2(52, 0),
       Vector2(52, 52),
+      Vector2(0, 52),
       Vector2(-52, 52),
+      Vector2(-52, 0),
+    ],
+    // Смещённое кольцо: x ∈ [-26, 52], z ∈ [-52, 26] — пересекает центральное
+    // и внешнее на перекрёстках (возможны столкновения — их гасит отбрасывание).
+    <Vector2>[
+      Vector2(-26, -52),
+      Vector2(13, -52),
+      Vector2(52, -52),
+      Vector2(52, -13),
+      Vector2(52, 26),
+      Vector2(13, 26),
+      Vector2(-26, 26),
+      Vector2(-26, -13),
+    ],
+    // Зеркальное смещённое кольцо: x ∈ [-52, 26], z ∈ [-26, 52].
+    <Vector2>[
+      Vector2(-52, -26),
+      Vector2(-13, -26),
+      Vector2(26, -26),
+      Vector2(26, 13),
+      Vector2(26, 52),
+      Vector2(-13, 52),
+      Vector2(-52, 52),
+      Vector2(-52, 13),
     ],
   ];
 
@@ -119,16 +152,53 @@ class TrafficSystem {
       throttle = car.speed > 0.5 ? -1.0 : 0.0;
     }
 
+    // Антизалипание: если машина в заднем ходе (разблокировка затора) —
+    // продолжаем назад с поворотом и пропускаем обычный ИИ.
+    final double reverse = _reverseTime[car] ?? 0;
+    if (reverse > 0) {
+      _reverseTime[car] = reverse - dt;
+      car.throttle = -1.0;
+      car.steer = 0.7;
+      car.step(dt, city, allCars);
+      return;
+    }
+
+    // Антизалипание: машина стоит при открытом газе дольше 3 секунд —
+    // запускаем секунду заднего хода, чтобы разорвать затор (например,
+    // после столкновения на перекрёстке).
+    double stuck = _stuckTime[car] ?? 0;
+    if (car.speed.abs() < 0.3 && throttle > 0.5) {
+      stuck += dt;
+    } else {
+      stuck = max(0, stuck - dt * 2);
+    }
+    _stuckTime[car] = stuck;
+    if (stuck > 3.0) {
+      _stuckTime[car] = 0;
+      _reverseTime[car] = 1.0;
+    }
+
     car.throttle = throttle;
     car.step(dt, city, allCars);
   }
 
-  /// Есть ли в пределах [lookAhead] другая машина в нашей полосе движения.
+  /// Есть ли в пределах [lookAhead] попутная машина в нашей полосе движения.
+  ///
+  /// Учитываются только машины того же направления (совпадение курсов > 0.5,
+  /// т.е. в пределах ~60°): поперечный транспорт на пересечениях кольца не
+  /// тормозит — их столкновения разрешает отбрасывание в [Car.step], иначе
+  /// встречное торможение заблокировало бы обе машины навечно.
   bool _blockedAhead(Car car, List<Car> allCars) {
     final double fx = sin(car.heading);
     final double fz = cos(car.heading);
     for (final Car other in allCars) {
       if (other == car) {
+        continue;
+      }
+      // Попутность: курс другой машины близок к нашему.
+      final double align =
+          fx * sin(other.heading) + fz * cos(other.heading);
+      if (align < 0.5) {
         continue;
       }
       final double dx = other.position.x - car.position.x;
@@ -146,6 +216,12 @@ class TrafficSystem {
     }
     return false;
   }
+
+  /// Время «застревания» машины при открытом газе, секунд (антизалипание).
+  final Map<Car, double> _stuckTime = <Car, double>{};
+
+  /// Оставшееся время заднего хода для разблокировки затора, секунд.
+  final Map<Car, double> _reverseTime = <Car, double>{};
 
   /// Приводит угол к диапазону [-pi, pi].
   double _normalizeAngle(double a) {

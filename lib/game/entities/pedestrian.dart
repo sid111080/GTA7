@@ -10,19 +10,22 @@ import '../world/facade.dart' show srgbToLinear;
 import 'car.dart';
 
 // ---------------------------------------------------------------------------
-// Пешеходы — NPC, гуляющие по тротуарам квартала.
+// Пешеходы-NPC: обход тротуаров кварталов, паника от машин и сбивание.
 //
-// Фигура та же, что у игрока (голова, туловище, руки, ноги), но одежда
-// разных цветов. Поведение:
-//  * спокойный режим — обход по «кольцу» тротуара вокруг своего квартала
-//    (прямоугольник радиуса ringR от центра квартала); кольцо проходит между
-//    зданиями (те ≤ 8 м от центра) и краем квартала (10 м), поэтому пешеход
-//    не застревает и не сходит с тротуара;
-//  * режим паники — если движущаяся машина ближе [fleeRadius], пешеход
-//    убегает от неё свободным движением с коллизиями, а после угрозы
-//    возвращается на кольцо (проекция позиции на прямоугольник).
+// Поведение — машина состояний:
+//  * walk — обход «кольца» тротуара вокруг своего квартала (прямоугольник
+//    радиуса ringR от центра квартала); при движущейся машине ближе
+//    [fleeRadius] — паника (бегство свободным движением с коллизиями);
+//  * hit — сбита машиной: отбрасывание импульсом от машины с трением +
+//    падение (тело вокруг своей оси X, тень остаётся плоской);
+//  * lying — лежит на земле [_lyingDuration] секунд;
+//  * getUp — поднимается (угол падения обратно в 0) и возвращается к walk.
 //
-// Меши и материалы общие (палитра одежды на все пешеходов), цвета заданы
+// Тело (голова, туловище, руки, ноги) собрано в pivot [_bodyPivot] — он
+// вращается при падении; тень — отдельный ребёнок компонента, поэтому
+// остаётся плоской. Разворот по курсу — у самого компонента (ось Y).
+//
+// Меши и материалы общие (палитра одежды на всех пешеходов), цвета заданы
 // в линейном пространстве (srgbToLinear) — как у машин и фасадов.
 // ---------------------------------------------------------------------------
 
@@ -93,16 +96,19 @@ final List<_Outfit> _outfits = <_Outfit>[
   _Outfit(const Color(0xFF16A085), const Color(0xFF4A4A52)), // бирюзовая
 ];
 
-/// Ось X — вокруг неё качаются руки и ноги при ходьбе.
+/// Ось X — вокруг неё качаются руки и ноги при ходьбе и падает тело.
 final Vector3 _xAxis = Vector3(1, 0, 0);
 
-/// Простой контейнер-pivot для конечности (как у игрока): вращение pivot'а
-/// вокруг X «замахивает» закреплённую внутри меш-конечность.
+/// Простой контейнер-pivot для группы конечностей (как у игрока).
 class _LimbPivot extends Component3D {
   _LimbPivot({super.position, super.children});
 }
 
-/// Пешеход-NPC: обход тротуара квартала + паника от машин.
+/// Состояние пешехода (машина состояний сбивания).
+enum _PedState { walk, hit, lying, getUp }
+
+/// Пешеход-NPC: обход тротуара квартала, паника от машин, отлёт и падение
+/// при наезде.
 ///
 /// Якорь ([position]) — на уровне ног. Анимация шага — покачивание конечностей
 /// в противофазе (как у игрока).
@@ -141,12 +147,14 @@ class Pedestrian extends Component3D {
     // присваиваем в теле конструктора.
     _t = t;
 
-    // Собрать фигуру и встать на кольцо.
+    // Тело — в pivot-е (падает целиком); тень — отдельный ребёнок (плоская).
     final head = MeshComponent(mesh: _headMesh, position: Vector3(0, 1.45, 0));
     final torso = MeshComponent(
       mesh: outfit.torso,
       position: Vector3(0, 1.05, 0),
     );
+
+    // Руки: pivot у плеча, меш руки опущен вниз на 0.25.
     final leftArm = _LimbPivot(
       position: Vector3(-0.26, 1.25, 0),
       children: <Component3D>[
@@ -159,6 +167,7 @@ class Pedestrian extends Component3D {
         MeshComponent(mesh: outfit.arm, position: Vector3(0, -0.25, 0)),
       ],
     );
+    // Ноги: pivot у бедра, меш ноги опущен вниз на 0.4 (до земли).
     final leftLeg = _LimbPivot(
       position: Vector3(-0.1, 0.8, 0),
       children: <Component3D>[
@@ -171,6 +180,7 @@ class Pedestrian extends Component3D {
         MeshComponent(mesh: outfit.leg, position: Vector3(0, -0.4, 0)),
       ],
     );
+
     final shadow = MeshComponent(
       mesh: _shadowMesh,
       position: Vector3(0, 0.02, 0),
@@ -180,7 +190,10 @@ class Pedestrian extends Component3D {
     _rightArm = rightArm;
     _leftLeg = leftLeg;
     _rightLeg = rightLeg;
-    addAll(<Component3D>[head, torso, leftArm, rightArm, leftLeg, rightLeg, shadow]);
+    _bodyPivot = _LimbPivot(
+      children: <Component3D>[head, torso, leftArm, rightArm, leftLeg, rightLeg],
+    );
+    addAll(<Component3D>[_bodyPivot, shadow]);
 
     // Встать на кольцо и повернуться по ходу обхода.
     final (double x, double z) = _ringPoint(_t);
@@ -191,7 +204,7 @@ class Pedestrian extends Component3D {
 
   final CityMap city;
 
-  /// Все машины города — источник угрозы (паника от движущихся).
+  /// Все машины города — источник угрозы (паника) и источник наезда.
   final List<Car> cars;
 
   /// Центр квартала, вокруг которого идёт обход.
@@ -207,16 +220,30 @@ class Pedestrian extends Component3D {
   /// Направление обхода: +1 или -1.
   final int dir;
 
-  bool _fleeing = false;
-
-  // Анимация шага.
-  double _walkPhase = 0;
-  double _walkAmount = 0;
-
+  // Тело и конечности.
+  late final Component3D _bodyPivot;
   late final Component3D _leftArm;
   late final Component3D _rightArm;
   late final Component3D _leftLeg;
   late final Component3D _rightLeg;
+
+  // --- Состояние сбивания --------------------------------------------------
+
+  _PedState _state = _PedState.walk;
+
+  /// Таймер текущего состояния (hit/lying/getUp), секунд.
+  double _stateTimer = 0;
+
+  /// Угол падения тела вокруг оси X: 0 — стоит, π/2 — лежит.
+  double _fallAngle = 0;
+
+  /// Скорость отбрасывания после наезда (м/с, гаснет трением).
+  double _knockX = 0;
+  double _knockZ = 0;
+
+  // Анимация шага.
+  double _walkPhase = 0;
+  double _walkAmount = 0;
 
   /// Пешеходная скорость, м/с.
   static const double walkSpeed = 1.4;
@@ -227,11 +254,35 @@ class Pedestrian extends Component3D {
   /// Радиус обнаружения угрозы, м.
   static const double fleeRadius = 6.0;
 
-  /// Машина медленнее этого считается неопасной, м/с.
+  /// Машина медленнее этого не пугает и не сбивает, м/с.
   static const double threatSpeed = 2.0;
 
-  /// Радиус коллизии в режиме паники (круг в плоскости XZ).
+  /// Радиус коллизии пешехода (круг в плоскости XZ).
   static const double radius = 0.35;
+
+  /// Скорость машины, с которой она сбивает пешехода, м/с.
+  static const double _hitSpeedThreshold = 2.5;
+
+  /// Радиус наезда (центр машины — центр пешехода), м.
+  static const double _hitRadius = 1.8;
+
+  /// Импульс отбрасывания при наезде, м/с.
+  static const double _knockImpulse = 7.0;
+
+  /// Трение отбрасывания (скорость гасения, 1/с).
+  static const double _knockFriction = 3.0;
+
+  /// Длительность фазы отлёта/падения, секунд.
+  static const double _hitDuration = 0.5;
+
+  /// Длительность лежания, секунд.
+  static const double _lyingDuration = 2.5;
+
+  /// Скорость падения, рад/с (падение за ~0.4 с).
+  static const double _fallRate = pi / 2 / 0.4;
+
+  /// Подъём якоря при падении (тело ложится на землю, а не проваливается).
+  static const double _fallLift = 0.15;
 
   /// Радиус кольца тротуара для карты [city]: между зданиями (те ≤ 8 м от
   /// центра квартала) и краем квартала (10 м).
@@ -325,6 +376,32 @@ class Pedestrian extends Component3D {
   void update(double dt) {
     super.update(dt);
 
+    switch (_state) {
+      case _PedState.walk:
+        _updateWalk(dt);
+        _checkCarHit();
+        _applyWalkPose();
+      case _PedState.hit:
+        _updateHit(dt);
+      case _PedState.lying:
+        _stateTimer -= dt;
+        if (_stateTimer <= 0) {
+          _state = _PedState.getUp;
+          _stateTimer = _hitDuration;
+        }
+      case _PedState.getUp:
+        _stateTimer -= dt;
+        _fallAngle = max(0, _fallAngle - dt * _fallRate);
+        _applyFall();
+        if (_fallAngle <= 0) {
+          _state = _PedState.walk;
+          position.y = 0;
+        }
+    }
+  }
+
+  /// Спокойный режим: обход кольца или паника от машины.
+  void _updateWalk(double dt) {
     final Car? threat = _findThreat();
     if (threat != null) {
       _fleeStep(dt, threat);
@@ -336,8 +413,9 @@ class Pedestrian extends Component3D {
       }
       _ringStep(dt);
     }
-    _applyWalkPose();
   }
+
+  bool _fleeing = false;
 
   /// Спокойный обход кольца.
   void _ringStep(double dt) {
@@ -362,6 +440,60 @@ class Pedestrian extends Component3D {
     _moveWithCollisions(vx, vz, dt);
     _walkAmount = min(1.0, _walkAmount + dt * 6);
     _walkPhase += dt * fleeSpeed * 4.5;
+  }
+
+  /// Проверка наезда: быстрая машина рядом — пешеход сбивается.
+  void _checkCarHit() {
+    for (final Car car in cars) {
+      if (car.speed.abs() < _hitSpeedThreshold) {
+        continue;
+      }
+      final double dx = position.x - car.position.x;
+      final double dz = position.z - car.position.z;
+      if (dx * dx + dz * dz > _hitRadius * _hitRadius) {
+        continue;
+      }
+      _startHit(dx, dz);
+      return;
+    }
+  }
+
+  /// Начало сбивания: импульс от машины, разворот «лицом» от неё, падение.
+  void _startHit(double dx, double dz) {
+    final double len = max(0.001, sqrt(dx * dx + dz * dz));
+    final double nx = dx / len;
+    final double nz = dz / len;
+    _knockX = nx * _knockImpulse;
+    _knockZ = nz * _knockImpulse;
+    // Разворачиваемся «лицом» от машины — падать будем в сторону от неё.
+    rotation.setAxisAngle(Vector3(0, 1, 0), atan2(nx, nz));
+    _state = _PedState.hit;
+    _stateTimer = _hitDuration;
+    _fallAngle = 0;
+    _walkAmount = 0;
+    _fleeing = false;
+  }
+
+  /// Фаза отлёта: движение импульсом с трением + падение тела.
+  void _updateHit(double dt) {
+    _stateTimer -= dt;
+    _moveWithCollisions(_knockX, _knockZ, dt);
+    final double decay = max(0.0, 1.0 - _knockFriction * dt);
+    _knockX *= decay;
+    _knockZ *= decay;
+    _fallAngle = min(pi / 2, _fallAngle + dt * _fallRate);
+    _applyFall();
+    if (_stateTimer <= 0) {
+      _state = _PedState.lying;
+      _stateTimer = _lyingDuration;
+    }
+  }
+
+  /// Поза падения: тело вращается вокруг оси X, якорь приподнимается,
+  /// чтобы тело легло на землю, а не провалилось в неё.
+  void _applyFall() {
+    _bodyPivot.rotation.setAxisAngle(_xAxis, _fallAngle);
+    position.y = _fallLift * (_fallAngle / (pi / 2));
   }
 
   /// Перемещение с раздельной проверкой осей (скольжение вдоль стен) —

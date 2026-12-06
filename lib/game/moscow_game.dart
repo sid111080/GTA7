@@ -308,20 +308,23 @@ class MoscowGame extends FlameGame3D<World3D, FollowCamera3D>
       carFor(carModels[3], position: Vector3(-2, 0, -8), heading: pi),
     ];
 
-    // Трафик: 4 машины на двух кольцевых маршрутах (по две на кольцо, в разных
-    // его точках, чтобы не сталкиваться на старте). Модели чередуем для
-    // разнообразия.
+    // Трафик: 8 машин на четырёх кольцевых маршрутах (по две на кольцо, в
+    // разных его точках, чтобы не сталкиваться на старте). Модели чередуем
+    // для разнообразия.
     final trafficCars = <Car>[
-      carFor(carModels[0]),
-      carFor(carModels[2]),
-      carFor(carModels[1]),
-      carFor(carModels[3]),
+      for (var i = 0; i < 8; i++) carFor(carModels[i % carModels.length]),
     ];
     traffic = TrafficSystem(cars: trafficCars);
     traffic.placeCar(trafficCars[0], 0, 0);
-    traffic.placeCar(trafficCars[1], 0, 2);
-    traffic.placeCar(trafficCars[2], 1, 0);
-    traffic.placeCar(trafficCars[3], 1, 2);
+    traffic.placeCar(trafficCars[1], 0, 4);
+    traffic.placeCar(trafficCars[2], 1, 2);
+    traffic.placeCar(trafficCars[3], 1, 6);
+    traffic.placeCar(trafficCars[4], 2, 0);
+    traffic.placeCar(trafficCars[5], 2, 4);
+    traffic.placeCar(trafficCars[6], 3, 2);
+    // Ring 3 wp4 = (26,52): wp6 кольца 3 совпадает с wp6 кольца 1 (-52,52) —
+    // ставить там вторую машину нельзя (наложение на старте → затор).
+    traffic.placeCar(trafficCars[7], 3, 4);
 
     cars = <Car>[...parked, ...trafficCars];
   }

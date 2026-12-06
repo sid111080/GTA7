@@ -142,6 +142,10 @@ class Car extends Component3D {
   /// Накопленный угол прокрутки колёс (анимация вращения).
   double _wheelSpin = 0;
 
+  /// Скорость отбрасывания после столкновения с другой машиной (м/с,
+  /// гаснет трением в [_applyKnockback]).
+  final Vector3 _knockback = Vector3.zero();
+
   // Параметры кинематики (подобраны под масштаб квартала ~110 м).
   static const double maxSpeed = 12; // м/с вперёд
   static const double maxReverse = 4; // м/с назад
@@ -152,6 +156,15 @@ class Car extends Component3D {
   static const double radius = 1.6; // радиус коллизии
   static const double _deadzone = 0.05;
   static const double _wheelRadius = 0.35;
+
+  /// Базовый импульс отбрасывания при столкновении, м/с.
+  static const double _knockbackImpulse = 2.5;
+
+  /// Трение отбрасывания (скорость гасения, 1/с).
+  static const double _knockbackFriction = 5.0;
+
+  /// Доля скорости, остающаяся после столкновения с машиной.
+  static const double _collisionSpeedLoss = 0.4;
 
   /// Сбросить управление и остановить машину (при высадке игрока).
   void stop() {
@@ -164,8 +177,28 @@ class Car extends Component3D {
   /// границ, [others] — все машины для столкновений между собой.
   void step(double dt, CityMap city, List<Car> others) {
     _applyDriving(dt);
+    _applyKnockback(dt, city);
     _applyMovement(dt, city, others);
     _updateVisuals(dt);
+  }
+
+  /// Отбрасывание после столкновения с другой машиной: скорость гаснет
+  /// трением, машина сдвигается в сторону от удара (здания не учитываются —
+  /// отбрасывание не должно втыкаться в стену).
+  void _applyKnockback(double dt, CityMap city) {
+    if (_knockback.length2 < 0.01) {
+      return;
+    }
+    double nextX = position.x + _knockback.x * dt;
+    double nextZ = position.z + _knockback.z * dt;
+    nextX = nextX.clamp(city.minX + radius, city.maxX - radius);
+    nextZ = nextZ.clamp(city.minZ + radius, city.maxZ - radius);
+    if (!_collidesBuildings(nextX, nextZ, city)) {
+      position.x = nextX;
+      position.z = nextZ;
+    }
+    final double decay = max(0.0, 1.0 - _knockbackFriction * dt);
+    _knockback.scale(decay);
   }
 
   void _applyDriving(double dt) {
@@ -212,23 +245,57 @@ class Car extends Component3D {
     nextX = nextX.clamp(city.minX + radius, city.maxX - radius);
     nextZ = nextZ.clamp(city.minZ + radius, city.maxZ - radius);
 
-    if (!_collides(nextX, nextZ, city, others)) {
-      position.x = nextX;
-      position.z = nextZ;
-    } else {
-      // Удар о препятствие — гасим скорость (машина останавливается).
+    // Здания — жёсткая остановка.
+    if (_collidesBuildings(nextX, nextZ, city)) {
       speed = 0;
+      return;
     }
+    // Другая машина — отбрасывание в сторону от удара (движение в этом
+    // кадре отменяется; на следующем кадре машину сдвинет отбрасывание).
+    final Car? hit = _carAt(nextX, nextZ, others);
+    if (hit != null) {
+      _applyCarKnockback(hit);
+      return;
+    }
+    position.x = nextX;
+    position.z = nextZ;
   }
 
-  bool _collides(double x, double z, CityMap city, List<Car> others) {
-    // Здания.
+  /// Столкновение с машиной: импульс от себя от другой машины (симметрично —
+  /// вторая машина отбросит себя своим шагом) и потеря части скорости.
+  void _applyCarKnockback(Car other) {
+    double dx = position.x - other.position.x;
+    double dz = position.z - other.position.z;
+    double len = sqrt(dx * dx + dz * dz);
+    if (len < 0.5) {
+      // Машины почти совпадают по позиции (наложение на старте) — направление
+      // «от другой» вырождено в ноль; отбрасываем вдоль своей «морды»,
+      // чтобы разорвать наложение.
+      dx = sin(heading);
+      dz = cos(heading);
+      len = 1;
+    } else {
+      dx /= len;
+      dz /= len;
+    }
+    // Импульс тем сильнее, чем быстрее мы ехали.
+    final double push = _knockbackImpulse + speed.abs() * 0.4;
+    _knockback.setValues(dx * push, 0, dz * push);
+    speed *= _collisionSpeedLoss;
+  }
+
+  /// Пересекается ли круг машины радиуса [radius] с любым зданием карты.
+  bool _collidesBuildings(double x, double z, CityMap city) {
     for (final CollisionBox box in city.collisionBoxes) {
       if (box.overlaps(x, z, radius)) {
         return true;
       }
     }
-    // Другие машины (круг–круг).
+    return false;
+  }
+
+  /// Первая машина, пересекающаяся с кругом в ([x], [z]), или null.
+  Car? _carAt(double x, double z, List<Car> others) {
     final double minDist = radius + Car.radius;
     final double minDistSq = minDist * minDist;
     for (final Car other in others) {
@@ -238,10 +305,10 @@ class Car extends Component3D {
       final double dx = other.position.x - x;
       final double dz = other.position.z - z;
       if (dx * dx + dz * dz < minDistSq) {
-        return true;
+        return other;
       }
     }
-    return false;
+    return null;
   }
 
   void _updateVisuals(double dt) {
