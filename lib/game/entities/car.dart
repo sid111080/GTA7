@@ -7,6 +7,7 @@ import 'package:flame_3d/resources.dart';
 import 'package:flutter/material.dart' show Color;
 
 import '../world/city_map.dart';
+import '../world/facade.dart' show srgbToLinear;
 import 'car_models.dart';
 
 // ---------------------------------------------------------------------------
@@ -38,7 +39,7 @@ final CylinderMesh _wheelMesh = CylinderMesh(
 
 /// Хромированный колпак: плоский цилиндр на наружной грани колеса.
 final SpatialMaterial _hubcapMaterial = SpatialMaterial(
-  albedoColor: const Color(0xFFCBD0D6),
+  albedoColor: srgbToLinear(const Color(0xFFCBD0D6)),
   metallic: 0.6,
   roughness: 0.3,
 );

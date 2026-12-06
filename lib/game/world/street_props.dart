@@ -4,6 +4,7 @@ import 'package:flame_3d/resources.dart';
 import 'package:flutter/material.dart' show Color;
 
 import 'city_map.dart';
+import 'facade.dart' show srgbToLinear;
 
 // ---------------------------------------------------------------------------
 // Общие материалы и меши уличных объектов.
@@ -11,22 +12,23 @@ import 'city_map.dart';
 // Все деревья одинаковы, все фонари одинаковы, поэтому меши и материалы
 // создаются по одному разу и переиспользуются всеми экземплярами (требование
 // производительности из плана: минимум отдельных сущностей и мешей).
+// Цвета — в линейном пространстве (srgbToLinear), см. facade.dart.
 // ---------------------------------------------------------------------------
 
 final SpatialMaterial treeTrunkMaterial = SpatialMaterial(
-  albedoColor: const Color(0xFF6B4A2F),
+  albedoColor: srgbToLinear(const Color(0xFF6B4A2F)),
   metallic: 0.0,
   roughness: 0.95,
 );
 
 final SpatialMaterial treeCanopyMaterial = SpatialMaterial(
-  albedoColor: const Color(0xFF4E7A3A),
+  albedoColor: srgbToLinear(const Color(0xFF4E7A3A)),
   metallic: 0.0,
   roughness: 0.95,
 );
 
 final SpatialMaterial lampPoleMaterial = SpatialMaterial(
-  albedoColor: const Color(0xFF3A3A3A),
+  albedoColor: srgbToLinear(const Color(0xFF3A3A3A)),
   metallic: 0.4,
   roughness: 0.6,
 );
@@ -34,7 +36,7 @@ final SpatialMaterial lampPoleMaterial = SpatialMaterial(
 /// Материал «плафона» фонаря: не освещается сценой (unlit), поэтому всегда
 /// выглядит светящимся — днём и ночью.
 final UnlitMaterial lampHeadMaterial = UnlitMaterial(
-  albedoColor: const Color(0xFFFFE2A8),
+  albedoColor: srgbToLinear(const Color(0xFFFFE2A8)),
 );
 
 final CylinderMesh _trunkMesh = CylinderMesh(

@@ -7,34 +7,35 @@ import 'package:flutter/material.dart' show Color;
 
 import '../systems/input_system.dart';
 import '../world/city_map.dart';
+import '../world/facade.dart' show srgbToLinear;
 
 // ---------------------------------------------------------------------------
 // Материалы и меши игрока — стилизованная человеческая фигура: голова,
 // туловище, руки и ноги. Игрок в игре один, поэтому ресурсы создаются по одному
-// разу и переиспользуются.
+// разу и переиспользуются. Цвета — в линейном пространстве (srgbToLinear).
 // ---------------------------------------------------------------------------
 
 final SpatialMaterial _skinMaterial = SpatialMaterial(
-  albedoColor: const Color(0xFFE0AC69), // тон кожи
+  albedoColor: srgbToLinear(const Color(0xFFE0AC69)), // тон кожи
   metallic: 0.0,
   roughness: 0.9,
 );
 
 final SpatialMaterial _shirtMaterial = SpatialMaterial(
-  albedoColor: const Color(0xFFC0392B), // красная рубашка
+  albedoColor: srgbToLinear(const Color(0xFFC0392B)), // красная рубашка
   metallic: 0.0,
   roughness: 0.9,
 );
 
 final SpatialMaterial _pantsMaterial = SpatialMaterial(
-  albedoColor: const Color(0xFF34495E), // тёмно-синие брюки
+  albedoColor: srgbToLinear(const Color(0xFF34495E)), // тёмно-синие брюки
   metallic: 0.0,
   roughness: 0.9,
 );
 
 /// «Детская» тень: плоский тёмный диск под ногами (замена настоящим теням).
 final UnlitMaterial _shadowMaterial = UnlitMaterial(
-  albedoColor: const Color(0xFF1E1E1E),
+  albedoColor: srgbToLinear(const Color(0xFF1E1E1E)),
 );
 
 final SphereMesh _headMesh = SphereMesh(

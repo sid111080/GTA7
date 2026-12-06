@@ -29,25 +29,28 @@ import 'world/street_props.dart';
 
 // ---------------------------------------------------------------------------
 // Общие материалы статичной геометрии города.
+//
+// Цвета заданы в линейном пространстве (srgbToLinear) — шейдер flame_3d
+// применяет гамма-коррекцию pow(c, 1/2.2) в конце, иначе цвета washed-out.
 // ---------------------------------------------------------------------------
 
 /// Асфальт дорог (тёмный, матовый).
 final SpatialMaterial groundMaterial = SpatialMaterial(
-  albedoColor: const Color(0xFF3C3C40),
+  albedoColor: srgbToLinear(const Color(0xFF3C3C40)),
   metallic: 0.0,
   roughness: 0.95,
 );
 
 /// Бетон тротуаров-площадок кварталов (светлее асфальта).
 final SpatialMaterial sidewalkMaterial = SpatialMaterial(
-  albedoColor: const Color(0xFF8F8D86),
+  albedoColor: srgbToLinear(const Color(0xFF8F8D86)),
   metallic: 0.0,
   roughness: 0.95,
 );
 
 /// Белая разметка: не освещается (unlit), чтобы всегда читалась как краска.
 final UnlitMaterial markingMaterial = UnlitMaterial(
-  albedoColor: const Color(0xFFF5F5F0),
+  albedoColor: srgbToLinear(const Color(0xFFF5F5F0)),
 );
 
 /// Игра «Финансовый квартал» / GTA-прототип: квартал старой Москвы, игрок-
@@ -367,7 +370,9 @@ class MoscowGame extends FlameGame3D<World3D, FollowCamera3D>
     _sunLight = Light(
       position: Vector3(25, 55, 25),
       source: PointLight(
-        color: const Color(0xFFFFF4E0),
+        // Цвета источников света тоже в линейном пространстве (белый
+        // не конвертируется: 1^2.2 = 1).
+        color: srgbToLinear(const Color(0xFFFFF4E0)),
         intensity: 900,
       ),
     );
@@ -555,7 +560,7 @@ class MoscowGame extends FlameGame3D<World3D, FollowCamera3D>
       source: AmbientLight(
         intensity: 0.4 + 0.8 * b,
         color: Color.lerp(
-          const Color(0xFF3A4668), // ночной тёмно-синий
+          srgbToLinear(const Color(0xFF3A4668)), // ночной тёмно-синий
           const Color(0xFFFFFFFF), // дневной белый
           b,
         )!,
@@ -566,8 +571,8 @@ class MoscowGame extends FlameGame3D<World3D, FollowCamera3D>
       source: PointLight(
         intensity: 900 * b,
         color: Color.lerp(
-          const Color(0xFF8FA8D8), // холодная «луна»
-          const Color(0xFFFFF4E0), // тёплое дневное солнце
+          srgbToLinear(const Color(0xFF8FA8D8)), // холодная «луна»
+          srgbToLinear(const Color(0xFFFFF4E0)), // тёплое дневное солнце
           b,
         )!,
       ),

@@ -6,21 +6,23 @@ import 'package:flame_3d/resources.dart';
 import 'package:flutter/material.dart' show Color;
 
 import 'city_map.dart';
+import 'facade.dart' show srgbToLinear;
 
 // ---------------------------------------------------------------------------
 // Материалы и меши маркеров миссии.
 //
 // Маркеры не освещаются сценой (UnlitMaterial), поэтому всегда ярко светятся
 // и читаются как «игровой UI» в 3D-мире: жёлтый — посылка, зелёный — точка
-// доставки. Меши общие для всех маркеров своего типа.
+// доставки. Меши общие для всех маркеров своего типа. Цвета — в линейном
+// пространстве (srgbToLinear), см. facade.dart.
 // ---------------------------------------------------------------------------
 
 final UnlitMaterial _packageMaterial = UnlitMaterial(
-  albedoColor: const Color(0xFFFFC93C), // жёлтый
+  albedoColor: srgbToLinear(const Color(0xFFFFC93C)), // жёлтый
 );
 
 final UnlitMaterial _deliveryMaterial = UnlitMaterial(
-  albedoColor: const Color(0xFF4CD964), // зелёный
+  albedoColor: srgbToLinear(const Color(0xFF4CD964)), // зелёный
 );
 
 final CuboidMesh _packageBoxMesh = CuboidMesh(
