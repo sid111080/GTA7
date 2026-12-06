@@ -156,6 +156,9 @@ class MoscowGame extends FlameGame3D<World3D, FollowCamera3D>
   /// Кадров в секунду (обновляется раз в секунду) — для проверки цели 60 FPS.
   int fps = 0;
 
+  // TODO(debug): временный счётчик кадров для диагностики Android — убрать.
+  int _debugTick = 0;
+
   // Источники света сцены — чистые данные [Light] в списке света мира, а не
   // LightComponent-ы: структурные изменения дерева компонентов во время
   // update() ломали обновление игровых сущностей (проверено экспериментом).
@@ -286,6 +289,12 @@ class MoscowGame extends FlameGame3D<World3D, FollowCamera3D>
     // Звук грузится последним и не роняет игру при отсутствии аудио.
     await sound.load();
     worldReady = true;
+    // TODO(debug): временная диагностика рендера на Android — убрать после.
+    // ignore: avoid_print
+    print('DBG onLoad: ambient=${_ambientLight != null} '
+        'sun=${_sunLight != null} lamps=${_lampLights.length} '
+        'b=${dayNight.brightness.toStringAsFixed(2)} '
+        'nightMode=$_nightMode');
   }
 
   /// Создаёт паркованные машины и трафик из загруженных моделей кузовов.
@@ -467,6 +476,18 @@ class MoscowGame extends FlameGame3D<World3D, FollowCamera3D>
       fps = _fpsFrames;
       _fpsFrames = 0;
       _fpsElapsed -= 1.0;
+    }
+
+    // TODO(debug): временная диагностика рендера на Android — убрать после.
+    _debugTick++;
+    if (_debugTick % 300 == 1) {
+      // ignore: avoid_print
+      print('DBG tick=$_debugTick fps=$fps '
+          'ambient=${_ambientLight != null} sun=${_sunLight != null} '
+          'lamps=${_lampLights.length} head=${_headlightLights.length} '
+          'b=${dayNight.brightness.toStringAsFixed(2)} '
+          'night=$_nightMode '
+          'ctxLights=${world.context.lights.length}');
     }
 
     // Миссия: таймер, подбор посылок, доставка, урон от наезда.

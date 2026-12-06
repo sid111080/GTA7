@@ -55,7 +55,13 @@
       "Bash(do *)",
       "Bash(done)",
       "Bash(./build/macos/build/products/debug/moscow_gta.app/contents/macos/moscow_gta)",
-      "Bash(osascript *)"
+      "Bash(osascript *)",
+      "Bash(~/library/android/sdk/platform-tools/adb *)",
+      "Bash(file *)",
+      "Bash(xxd *)",
+      "Bash(~/library/android/sdk/emulator/emulator *)",
+      "Bash($adb *)",
+      "Bash(which *)"
     ]
   },
   "$version": 4

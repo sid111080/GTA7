@@ -133,10 +133,13 @@ class TrafficSystem {
     final double aimX = target.x - dirZ * _laneOffset;
     final double aimZ = target.y + dirX * _laneOffset;
 
-    // Руль к смещённой цели.
+    // Руль к смещённой цели. Знак МИНУС: _applyDriving поворачивает
+    // heading -= steer, поэтому для сходимости к цели нужен steer,
+    // противоположный angleDiff (иначе обратная связь расходится и машина
+    // уводит за пределы карты — проверено прогоном трафика).
     final double desired = atan2(aimX - car.position.x, aimZ - car.position.z);
     final double angleDiff = _normalizeAngle(desired - car.heading);
-    car.steer = (angleDiff * 1.6).clamp(-1.0, 1.0);
+    car.steer = (-angleDiff * 1.6).clamp(-1.0, 1.0);
 
     // Газ: держим целевую скорость, притормаживаем перед крутым поворотом.
     double throttle = 1.0;

@@ -1,6 +1,5 @@
 import 'dart:math';
 
-import 'package:flame_3d/components.dart';
 import 'package:flame_3d/game.dart';
 import 'package:flame_3d/model.dart';
 import 'package:flame_3d/resources.dart';
