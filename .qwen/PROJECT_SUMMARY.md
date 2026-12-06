@@ -1,130 +1,95 @@
 # Project Summary
 
 ## Overall Goal
-Разработка 3D-игры в стиле GTA («Финансовый квартал») на Flutter + flame_3d по промпт-плану `GTA.md`: квартал старой Москвы, игрок-пешеход, машины, миссии, полировка — пошагово, с проверкой каждого шага.
+A 3D open-world driving game ("Финансовый квартал" / Moscow GTA) built with Flutter + flame_3d, featuring a Soviet-era car collection, Moscow-style architecture, a mission system, pedestrians, traffic AI, and a day/night cycle — targeting both macOS and Android.
 
 ## Key Knowledge
 
-### Окружение и тулчейн
-- **Машина:** MacBook Pro (darwin-arm64), macOS 26.6.2, Flutter 3.47.3 (stable, `/opt/homebrew/bin/flutter`), Dart 3.13.3.
-- **Проект:** `/Users/alexander/GTA`, Flutter-пакет **`moscow_gta`** (создан через `flutter create --project-name moscow_gta --org ru.moscow --platforms android,macos`).
-- **Целевая платформа:** Android (RuStore); разработка/тест — macOS desktop. Android-устройств к машине не подключено.
-- **Зависимости:** `flame: ^1.38.2`, `flame_3d: ^0.3.2` (pub.dev), `flutter_gpu` (из SDK).
+### Technology Stack
+- **Flutter 3.47.3 / Dart 3.13.3** on macOS (darwin-arm64, Homebrew)
+- **flame_3d 0.3.2** — experimental 3D engine built on `flutter_gpu` (Context3D/Impeller)
+- **flame 1.38.2**, **audioplayers 6.8.1**
+- Android: `ru.moscow.moscow_gta`, minSdk via `flutter.minSdkVersion` (24), landscape orientation via manifest `sensorLandscape` + `SystemChrome.setPreferredOrientations`
 
-### Выбор движка (решение подтверждено пользователем)
-- **flame_3d 0.3.2** — официальный запасной движок из `GTA.md`. Поддерживает Android ✅ и macOS ✅, чистый Dart поверх Flutter GPU/Impeller.
-- **filament_scene (Fluorite) НЕ подходит:** отсутствует на pub.dev; в git `toyota-connected/tcna-packages` (ветка `v2.0`, v0.1.0) объявлена поддержка **только Linux** — не собралась бы ни под Android, ни под macOS.
-- **КРИТИЧНО:** flame_3d требует явного включения Flutter GPU, иначе `GpuBackend.initialize()` бросает исключение и приложение падает при старте (сборка при этом проходит). Ключи добавлены:
-  - `macos/Runner/Info.plist`: `FLTEnableFlutterGPU` = `<true/>`;
-  - `android/app/src/main/AndroidManifest.xml`: `<meta-data android:name="io.flutter.embedding.android.EnableFlutterGPU" android:value="true"/>`.
-- Это сохранено в память проекта: `project/gta-flame3d-gpu.md`.
+### Architecture
+- **Pure Dart systems** (no Flutter deps): `MissionSystem`, `TrafficSystem`, `DayNightCycle`, `CityMap` (data specs), `SoundSystem`
+- **Flame components**: `Car`, `Player`, `Pedestrian`, `Building`, `PickupMarker`, `Tree`, `Lamp`
+- **Procedural assets**: `tool/gen_car_models.dart` → OBJ+MTL car meshes; `tool/gen_sounds.dart` → WAV engine/horn sounds
+- **Facade textures**: canvas-drawn at runtime (`buildFacadeTexture`), day + night variants per building
+- **City layout**: 4×4 blocks, blockSize=20, roadWidth=6, map ±55m; roads at x/z = 0, ±26, ±52
 
-### Архитектура (адаптация GTA.md под Flame)
-- Симуляция отделена от рендера: `city_map.dart` — чистый Dart (тестируется без рендера); рендер — Flame-компоненты. Отдельный `renderer.dart`-мост не понадобился.
-- Игровой цикл даёт сам Flame (`update(dt)`), отдельный Ticker не нужен.
-- HUD — Flutter-виджеты в `Stack` поверх `GameWidget`.
-- Камера — кастомная `FollowCamera3D` (наклон ~60°, высота 14 м, позади 8 м, fovY 60°, lerp-сглаживание, зум по скорости `zoomSpeed`).
-- Освещение: directional-света и IBL в flame_3d 0.3.2 нет → ambient (интенсивность 1.2) + точечное «солнце» (point, интенсивность 900). Тени — фейковые тёмные диски/плиты.
+### Critical flame_3d Gotchas (verified, saved to memory)
+1. **Color space**: shader applies `pow(c, 1/2.2)` at end → albedo must be LINEAR (sRGB^2.2). Helper: `srgbToLinear` in `lib/game/world/facade.dart`. All 3D colors converted.
+2. **Texture orientation**: v=0 (face bottom) samples FIRST image row → canvas textures must be drawn flipped (`scale(1,-1)`).
+3. **Runtime tree changes**: `removeFromParent()`/`add()` inside `update()` silently freezes ALL entity updates. Lights managed as pure `Light` data via `world.addLight`/`removeLight` (@internal, needs `// ignore: invalid_use_of_internal_member`).
+4. **Shader light limit**: 8 point lights max (`array<vec3,8>` in WGSL). Day: sun(1). Night: 6 lamps + 2 headlights = 8. Sun removed from list at night.
+5. **LightSource.color/intensity are final** → swap entire `Light` objects at quantized steps (20 for ambient, 8 for night intensity).
 
-### Ключевые API flame_3d 0.3.2 (проверены по исходникам в pub-кэше)
-- `FlameGame3D<W extends World3D, C extends CameraComponent3D>`; `GameWidget(game:)`; `GpuBackend.initialize()` из `flame_3d/graphics.dart`.
-- Примитивы: `CuboidMesh(size: Vector3)`, `SphereMesh(radius, segments)`, `CylinderMesh(radius, height, segments)`, `PlaneMesh(size: Vector2)`, `ConeMesh`.
-- Материалы: `SpatialMaterial(albedoColor, metallic, roughness)`, `UnlitMaterial(albedoColor)`. `Texture.standard` — белый 1×1, поэтому цвет задаётся через `albedoColor`.
-- `Surface.material` и `SpatialMaterial.albedoColor` — мутабельны; `drawSurface` читает материал каждый кадр → подмена материала на лету работает (основа подсветки).
-- `Transform3D` хранит собственный `NotifyingQuaternion`/`NotifyingVector3` и копирует через `setFrom` — общий кватернион на несколько компонентов безопасен.
-- `NotifyingVector3 extends Vector3`, сеттеры `x/y/z` вызывают `notifyListeners()`.
-- `Vector3/Quaternion/Aabb3` ре-экспортируются через `flame_3d/game.dart` (core.dart).
-- Клавиатура: миксин `KeyboardEvents` на игре + `onKeyEvent`; `GameWidget` маршрутизирует, если `game is KeyboardEvents`. `KeyRepeatEvent` — отдельный класс (не наследник `KeyDownEvent`), поэтому `event is KeyDownEvent` = edge-триггер.
-- Вьюпорт камеры по умолчанию `MaxViewport` (заполняет экран).
+### Build & Test
+- `flutter analyze` — must be clean (project convention)
+- `flutter test` — 29/29 tests passing (city_map, mission_system, day_night, night_lights, traffic)
+- `flutter build macos --debug` / `flutter build apk --debug` / `flutter build apk --release`
+- Android emulator: Pixel_10a AVD, `~/Library/Android/sdk/emulator/emulator -avd Pixel_10a`
+- ADB: `~/Library/Android/sdk/platform-tools/adb`
 
-### ВАЖНЫЙ БАГ-ЛОВУШКА flame_3d (исправлен, подтверждено пользователем)
-**AABB движущихся объектов устаревает:** dirty-флаг AABB распространяется только ВВЕРХ по дереву (`markAabbDirty` → родителям), а при движении родителя AABB дочерних мешей НЕ помечается грязным. Frustum-culling отсекает меш по устаревшему боксу → машина/игрок исчезают при уезде от стартовой точки. Статичные объекты не affected.
-**Обход:** в `MoscowGame.update` каждый кадр `_markAabbDirtyTree(player)` и для каждой машины (рекурсивно по потомкам). **При добавлении новых движущихся объектов (Шаг 4 — пешеходы!) их нужно добавлять в этот обход.**
-
-### Исправленные баги (подтверждены пользователем: «ошибка исправлена, молодец»)
-1. **Инвертированное руление:** в `Car._applyDriving` было `heading += steer * ...` → исправлено на `heading -= steer * ...` (при «направо» heading уменьшается, машина доворачивает в свою правую сторону; реверс учитывается множителем `dir`).
-2. **Исчезновение машин/игрока:** см. AABB-ловушку выше.
-
-### Линты и стиль
-- `prefer_initializing_formals` — ложное срабатывание для приватных именованных полей (Dart запрещает приватные именованные параметры, `this._field` неприменим). Решение: делать поля публичными + инициализирующие формалы. Публичное поле с приватным типом даёт `library_private_types_in_public_api` → тип тоже нужно делать публичным (сделано: `_BodyPart` → `CarBodyPart`).
-- Комментарии и UI-тексты — на русском; идентификаторы кода — на английском.
-- `Component3D` абстрактный — для контейнеров-«pivot» нужен минимальный конкретный наследник (`_LimbPivot extends Component3D`).
-
-### Команды
-- Анализ: `flutter analyze` (держать чистым — «No issues found!»).
-- Тесты: `flutter test` (5/5, тест `test/city_map_test.dart` — чистая генерация города и коллизии).
-- Запуск для проверки: `flutter run -d macos` (в фоне/без TTY окно не персистит и завершается с «Lost connection to device» — это ограничение среды, не баг; проверять по логу на исключения и по краш-репортам `~/Library/Logs/DiagnosticReports/`).
-- Сборка: `flutter build macos` / для Android `flutter build apk`.
-
-### Предпочтения пользователя
-- Работать **пошагово с проверкой** каждого шага (подтверждено при старте).
-- Пользователь тестирует визуал сам (агент не видит экран) и даёт фидбэк.
-- Отвечать на русском.
+### User Preferences
+- Responds in **Russian**
+- Iterative visual feedback loop: user tests on device, reports issues, agent fixes
+- Prefers quick iterations over long planning sessions
+- Commits with short Russian messages describing the change
 
 ## Recent Actions
 
-### Починка регрессии Шага 4: игрок перестал двигаться (закрыта)
-**Симптом:** после внедрения Шага 4 главный герой не двигался и не реагировал на клавиши; ошибок в консоли нет.
-**Диагностика (экспериментально):** временные debug-логи показали, что `onKeyEvent` вызывается (клавиши доходят), но `Player.update` не выполняется вовсе — остановилось обновление дерева компонентов. Отключение замены источников света в `_updateDayNight` вернуло движение → виновник найден.
-**Причина:** `removeFromParent()` + `add()` LightComponent-ов ВНУТРИ `update()` (замена ambient/солнца при смене шага яркости дня/ночи). Flame 1.38 ставит add/remove в очередь (`enqueueRemove`/`enqueueAdd`, обработка на следующем тике); взаимодействие с деревом World3D ломало проход обновления — все сущности мира переставали обновляться, без единого исключения.
-**Исправление:** источники света дня/ночи больше не компоненты — чистые данные `Light(position:, source: AmbientLight/PointLight)` в списке света мира: `world.addLight`/`world.removeLight` (@internal, подавлено через `// ignore: invalid_use_of_internal_member` — публичной альтернативы нет). `Light.position` мутабелен (солнце двигается каждый кадр), `LightSource.color/intensity` final (замена объектами при квантованных шагах яркости). Проверено: heartbeat игрока стабилен, замены света работают, ошибок нет. Ловушка сохранена в память пользователя (`reference/flame3d-runtime-tree-changes.md`).
-**Правило на будущее:** не менять структуру дерева компонентов во время `update()`; свет и прочие «данные» мира мутировать без пересборки сцены.
+### Android Black Screen Investigation (IN PROGRESS)
+**Problem**: On Android (OpenGLES/Impeller backend), the 3D scene renders almost completely black. HUD (2D) works. Game logic runs at 60 FPS. Unlit materials (road markings, markers) are visible; lit materials (ground, buildings, cars, player) are dark.
 
-### Шаг 4 — Полировка (завершён и подтверждён пользователем)
-1. **Пешеходы**: `entities/pedestrian.dart` — 16 NPC; обход по кольцу тротуара (прямоугольник радиуса blockSize/2−1 вокруг квартала, периодическая координата t, касательная для разворота); паника от движущейся машины (<6 м, >2 м/с) — свободное бегство 3.4 м/с с коллизиями, возврат на кольцо проекцией позиции; фигура/анимация шага как у игрока; меши и палитра одежды общие, цвета в линейном пространстве; добавлены в обход `_markAabbDirtyTree` (помечаются каждый кадр).
-2. **Мини-карта**: `ui/minimap.dart` — CustomPainter 150×150 (справа под верхней панелью): асфальт, кварталы, здания двумя оттенками по стилю, точки миссии, игрок/машины (только при `worldReady` — late-поля создаются в onLoad); опрос 10 Гц; скрытие через `minimapEnabled`.
-3. **День/ночь**: `systems/day_night.dart` (`DayNightCycle`, 6 тестов) — время суток 0..1, цикл 240 с, старт 0.35 (утро); яркость = max(0, sin((t−0.25)·2π))^0.6; солнце-точечный источник по дуге (позиция мутабельна — каждый кадр); источники света во flame_3d final → замена квантованными шагами (20/цикл): ambient 0.4 тёмно-синий (ночь) → 1.2 белый (день), солнце 0 → 900 тёплое.
-4. **Звук**: `tool/gen_sounds.dart` — процедурные WAV (RIFF/PCM 16-bit mono 44100): engine.wav 2 с петля (60/120/180/240 Гц, модуляция 8 Гц — бесшовность за счёт кратности 0.5 Гц), horn.wav 0.7 с (440+554 Гц, огибающая без щелчков); `systems/sound_system.dart` на audioplayers 6.8.1 (API: `setSource(AssetSource(...))`, `play(Source)` — не `setAsset`/`play()`); тон 0.7×→1.8× и громкость по скорости с троттлингом (порог Δrate 0.05); клаксон: клавиша H + кнопка в HUD; ошибка загрузки звука не роняет игру (try/catch → enabled=false).
-5. **Настройки**: шестерёнка под мини-картой → диалог: звук / день-ночь / мини-карта (флаги прямо в MoscowGame, виджеты опрашивают таймерами).
-6. **Производительность**: счётчик FPS (раз в секунду) в верхней панели, цвет по порогам 55/30.
-7. Проверено: analyze чист, 23/23 тестов, сборка и запуск успешны. pubspec: +audioplayers ^6.1.0, assets: models/ + sounds/.
+**Diagnosis so far**:
+- `GpuBackend.initialize()` succeeds → `gpuContext` created → Flutter GPU/Context3D available
+- `ctxLights=2` confirmed via debug print → ambient + sun ARE in `context.lights`
+- Pixel analysis: ground renders as RGB(30,30,40) ≈ ambient-only with default `AmbientLight()` (intensity 0.2, white) instead of the expected ~0.73 (my day ambient)
+- Shader source confirmed: `color = ambient + Σ processLight(...)`, then tonemap + gamma
+- `_applyLights` in spatial_material.dart reads `context.lights`, finds AmbientLight, sets uniforms — code is platform-independent
+- **Conclusion**: lights reach the render context but the shader uses fallback defaults → uniform binding (`setColor`/`setFloat` for `AmbientLight.color`/`AmbientLight.intensity`/`Lights.*`) is NOT reaching the shader on the OpenGLES backend
+- flame_3d already has a GLES float-uniform workaround (PR #55329 referenced in code)
+- Emulator falls back to OpenGLES even with `-gpu host`; Vulkan not available on this AVD
+- **Not yet resolved** — was about to run a decisive test (set ambient intensity to 10 to see if scene brightens) when context ended
 
-### Шаги 3а–3в: дома, детализация машин, миссии (завершены ранее)
-1. **Дома «под Москву»** (по справке Википедия «Сталинка»/«Хрущёвка»): `world/facade.dart` рисует текстуры фасадов canvas-ом (окна с наличниками, арочный первый этаж, лоджии, стыки панелей, цоколь, карниз); `Building` — группа «корпус с текстурой + крыша» (сталинка: карниз + крыша-пирамида из 4-сегментного `ConeMesh`; хрущёвка: плоская кровля-парапет). `CityMap`: `enum BuildingStyle`, этажность 5–8/4–6. **Важно:** во flame_3d v=0 (низ грани) сэмплирует ПЕРВУЮ строку изображения — фасад рисуется с `scale(1, -1)` (сохранено в память пользователя как `reference/flame3d-texture-orientation.md`).
-2. **Машины:** `CarPart.scale` (эллипсоиды-обтекатели над передними колёсами, скругление кормы ЗАЗ), явный голубой ВАЗ-2101, фонари/зеркала/колпаки/молдинги/ручки дверей у всех моделей.
-3. **Шаг 3 — Миссии:** `MissionSystem` (чистый Dart) + `PickupMarker` + интеграция в `MoscowGame` (`_updateMission`, `restartMission`) + HUD (живая панель, экран победы/поражения, рекорды). 16/16 тестов, analyze чист, сборка и запуск успешны.
+**Debug prints still in code** (must be removed):
+- `moscow_game.dart`: `_debugTick` field + periodic `print('DBG tick=...')` in `update()` + `print('DBG onLoad:...')` in `onLoad()`
+- These were added for Android diagnosis and need cleanup
 
-### Редизайв внешности (завершён ранее)
-1. **Изучил 4 советские модели через web_fetch** (Википедия): ГАЗ М-20 «Победа» (понтонный фастбэк, тёмно-зелёный), ЗАЗ-966 («уши»-воздухозаборники, белый), ГАЗ-21 «Волга» (длинная высокая, хромированная решётка, чёрный), ВАЗ 2101 (квадратный седан Fiat 124, круглые фары, голубой).
-2. **Создал `lib/game/entities/car_models.dart`**: классы `CarBoxPart` (позиция/размер/цвет бокса) и `CarModelSpec` (name, bodyParts, wheelPositions, shadowSize) + 4 модели (`pobeda`, `zaz966`, `volga21`, `vaz2101`) и список `carModels`.
-3. **Отрефакторил `lib/game/entities/car.dart`**: фабрика `Car({required CarModelSpec model, ...})` строит несколько бокс-деталей кузова; материалы кэшируются по цвету (`_materialByColor`); подсветка (`setHighlighted`) переключает материал у всех деталей кузова на `highlightMaterial` (UnlitMaterial золотой) и обратно; публичные поля `bodyParts` (`List<CarBodyPart>`), `wheels`; класс детали переименован `_BodyPart` → `CarBodyPart` (публичный).
-4. **Отрефакторил `lib/game/entities/player.dart`**: человеческая фигура — голова (SphereMesh), туловище, руки и ноги на pivot'ах (`_LimbPivot extends Component3D`) у плеч/бедер; **анимация ходьбы** (`_walkPhase`, `_walkAmount`, `_applyWalkPose` — конечности качаются в противофазе вокруг оси X, амплитуда нарастает при движении и спадает в покое); публичные поля `leftArm/rightArm/leftLeg/rightLeg`; скрытие/показ через `_visuals` (removeFromParent/add) с сбросом позы.
-5. **Обновил `lib/game/moscow_game.dart`**: 4 припаркованные машины в центре — все 4 разные модели (видны от старта); трафик — чередующиеся модели; импорт `car_models.dart`.
-6. **Проверка:** `flutter analyze` — 0 замечаний; запуск на macOS — без исключений.
-
-### Предыдущие шаги (завершены ранее)
-- **Шаг 1 (каркас и город) [DONE]:** каркас, генерация города 4×4, игрок, follow-камера, HUD, коллизии, тесты.
-- **Шаг 2 (машины) [DONE]:** кинематическая `Car`, посадка/высадка (E + кнопка, радиус 6 м, эмиссивная подсветка), вождение (газ/тормоз/реверс/инерция, зум камеры по скорости), трафик (4 машины, 2 кольцевых маршрута, правая полоса, raycast-остановка 12 м), 4 припаркованные машины.
-- **Исправление багов [DONE]:** инвертированное руление + исчезновение объектов (AABB).
+### Completed Work (this session)
+1. **Step 4 — Polish** (all sub-items):
+   - Pedestrians: state machine walk→hit→lying→getUp, knockback from cars, fall animation via `_bodyPivot`
+   - Minimap: `ui/minimap.dart` CustomPainter, 150×150, polls game state at 10Hz
+   - Day/night: `DayNightCycle` (240s cycle), sun arc, quantized light swaps, night facade textures with lit windows
+   - Sound: procedural WAV (engine loop + horn), audioplayers 6.8.1, speed-dependent playback rate
+   - Settings: gear button → dialog (sound, day/night, minimap toggles)
+   - FPS counter in HUD top bar
+2. **Car knockback**: `_knockback` vector, impulse from collision, friction decay, degenerate-case fallback (own heading)
+3. **Traffic fix**: 8 cars on 4 rings (was 4 on 2), 8-waypoint rings, AI steering sign fix (`-angleDiff`), `_blockedAhead` same-direction filter, anti-stuck reverse
+4. **Pedestrian hit**: cars >2.5 m/s within 1.8m → knockback 7 m/s + fall + 2.5s lying + get up
+5. **Android APK build**: release + debug, landscape orientation
+6. **Headless traffic tests**: `test/traffic_test.dart` — 2 tests (cars leave start, stay in bounds)
 
 ## Current Plan
 
-1. [DONE] Шаг 1 — Каркас и город.
-2. [DONE] Шаг 2 — Машины (Car, посадка/высадка, вождение, трафик).
-3. [DONE] Шаг 3 — Миссии (посылки, доставка, таймер, здоровье, рекорды).
-4. [DONE] Дома «под Москву» + настоящие 3D-модели машин (OBJ-генератор) + линейная цветовая палитра.
-5. [DONE] Шаг 4 — Полировка:
-   - Пешеходы (`entities/pedestrian.dart`): 16 NPC, обход кольца тротуара вокруг квартала (радиус blockSize/2−1), паника от движущихся машин (радиус 6 м, скорость 3.4 м/с), возврат на кольцо проекцией; фигура как у игрока, палитра одежды в линейном пространстве.
-   - Мини-карта (`ui/minimap.dart`): CustomPainter 150×150 справа под верхней панелью; кварталы, здания по стилю, игрок/машины/посылки/доставка; опрос игры таймером 100 мс; флаг `minimapEnabled`.
-   - День/ночь (`systems/day_night.dart` + `DayNightCycle`): цикл 240 с, солнце-точечный источник по дуге (позиция мутабельна, обновляется каждый кадр), ambient/солнце заменяются квантованными шагами (20 на цикл — color/intensity источника во flame_3d final); ночь — тёмно-синий ambient 0.4, день — белый 1.2; флаг `dayNightEnabled`. Ограничения: плафон фонарей — unlit (светится всегда), окон зданий не подсвечиваем (статичная текстура), поштучных точечных источников у фонарей нет (шейдер: максимум 8 point-светов).
-   - Звук (`systems/sound_system.dart` + `tool/gen_sounds.dart`): процедурные WAV (pcm 16-bit mono 44100): engine.wav — 2-с петля (гармоники 60/120/180/240 Гц + модуляция 8 Гц), horn.wav — 440/554 Гц; audioplayers 6.8.1 (`setSource(AssetSource(...))`, `play(Source)`); тон/громкость двигателя по скорости с троттлингом; клаксон — клавиша H и кнопка в HUD; `enabled` в настройках.
-   - Настройки (кнопка-шестерёнка под мини-картой): звук, день/ночь, мини-карта.
-   - Производительность: счётчик FPS в верхней панели (цель 60); архитектура уже по плану (общие меши/материалы, статичная геометрия).
-6. [DONE] Шаг 4 — Полировка: подтверждён пользователем («Отлично»). Пешеходы разбегаются, мини-карта, день/ночь, звук двигателя/клаксон, настройки, FPS работают.
-7. [TODO] Идеи следующих итераций (не выполнять без запроса): физика колёс/дрифт, модели города из Blender, полиция и розыск, зеркала заднего вида.
-8. [DONE] Хвосты: конвертация sRGB→линейного выполнена для ВСЕГО 3D (уличные объекты, дороги/тротуары/разметка, игрок, маркеры посылок, колпаки, цвета источников света дня/ночи; общий хелпер `srgbToLinear` в `world/facade.dart`). Закоммичено (a8dce49 + 46776f7 + baa9c0a).
-9. [DONE] Ночное освещение: (а) окна — ночной вариант текстуры фасада (`buildFacadeTexture(night: true)`, детерминированный выбор горящих окон по координатам здания, подмена `bodyMaterial.albedoTexture` с гистерезисом b<0.25/b>0.45); (б) фонари — 6 ближайших к игроку точечных источников (`MoscowGame.nearestLamps`, интенсивность 150×night, тёплый #FFD9A0); (в) фары — 2 источника спереди машины игрока (220×night, #FFF4DC), следуют за курсом, пересборка при посадке/высадке. Лимит шейдера — 8 point-светов: днём солнце(1), ночью солнце убирается из списка → 6 фонарей + 2 фары. Гистерезис режима b<0.35/b>0.45, квантованные интенсивности (8 шагов). Тесты: `test/night_lights_test.dart` (4).
-   **Починка чёрного экрана ночью:** в сумерках солнце и ночные источники сосуществовали (до 9-10 point-светов) + устаревшее солнце оставалось в списке навсегда (квантованный шаг переставал меняться при b→0) — запись `positions[8]` за пределы массива шейдера (8 элементов) роняла рендер в чёрный экран (проявлялось за рулём ночью). Исправлено строгой подписью набора точечных источников (`_pointStep`: день — квантованная яркость, ночь — 100000 + ночной шаг×10 + флаг «в машине»): днём только солнце, ночью только фонари+фары — бюджет ≤ 8 гарантирован структурно. Ночной путь проверен прогоном (startTime 0.85, 15 с без ошибок).
-10. [DONE] Сбивание пешеходов + отбрасывание машин + больше трафика:
-    - Пешеходы: машина состояний `walk → hit → lying → getUp` (`entities/pedestrian.dart`). Наезд: машина быстрее 2.5 м/с в радиусе 1.8 м → импульс отбрасывания 7 м/с от машины с трением 3/с, разворот «лицом» от машины, падение тела вокруг оси X (pivot `_bodyPivot` — тень остаётся плоской), якорь приподнимается на 0.15 (тело ложится на землю); лежание 2.5 с, подъём 0.5 с. Тело вынесено в pivot (иначе тень вращалась бы при падении).
-    - Машины: отбрасывание при столкновении (`entities/car.dart`) — `_knockback` (импульс 2.5 + 0.4×скорость, трение 5/с), симметрично от другой машины, потеря 60% скорости; `_collides` разделён на `_collidesBuildings` (жёсткая остановка) и `_carAt` (отбрасывание). Вырожденный случай (машины совпадают по позиции) — отброс вдоль своей «морды». Работает для всех машин (трафик, паркованные, игрока).
-    - Трафик: 8 машин на 4 кольцах (было 4 на 2); кольца расширены до 8 точек (углы + середины сторон) + два новых смещённых кольца (x∈[-26,52]×z∈[-52,26] и зеркальное) — все вдоль дорог, в согласованных направлениях (без встречного потока).
-    - **Починка «трафик стоит»:** (1) машины 3 и 7 стартовали в одной точке (-52,52 — wp6 колец 1 и 3 совпадают) → наложение → вырожденное отбрасывание → speed×0.4 каждый кадр → затор; переставлена машина 7 на кольцо 3 wp4 (26,52). (2) **Главный баг: знак руля ИИ был инвертирован** (`steer = angleDiff×1.6` при `heading -= steer` в `_applyDriving` — положительная обратная связь): машина плавно уходила в сторону, врезалась в границу карты и закручивалась (подтверждено headless-прогоном: steer -0.04→-0.20→-1.00, x=53.4=граница). Исправлено на `steer = -angleDiff×1.6` — сходимость к полосе. Управление игрока НЕ тронуто. (3) `_blockedAhead` теперь тормозит только перед ПОПУТНЫМИ машинами (align>0.5) — поперечный транспорт на перекрёстках не блокирует навечно (их столкновения разрешает отбрасывание). (4) Антизалипание: стоит при газе >3 с → секунда заднего хода с поворотом.
-    - Тесты: `test/traffic_test.dart` — headless-прогон ИИ трафика без рендера (заглушка кузова `Model.simple`): все 8 машин уезжают со старта за 30 с; машины не выезжают за карту и не втыкаются в здания. Ловит регрессии залипания. Всего 29/29.
-
-**Примечание:** `.qwen/PROJECT_SUMMARY.md` в репозитории устарел (описывает старый подход Flame 2.5D top-down) и не соответствует текущей 3D-реализации на flame_3d.
+1. [IN PROGRESS] **Fix Android black screen** — root cause identified (light uniforms not binding on OpenGLES), need to determine fix:
+   - Option A: Force Vulkan on Android (may not be possible on all devices/emulator)
+   - Option B: Investigate flutter_gpu/Impeller GL uniform binding bug, possibly file upstream issue
+   - Option C: Workaround — e.g., use UnlitMaterial for all scene objects (loses lighting), or boost ambient to compensate
+   - Immediate next step: run ambient intensity=10 test to confirm binding is broken vs. value too low
+2. [TODO] **Remove debug prints** from `moscow_game.dart` (`_debugTick`, `DBG` prints)
+3. [TODO] **Commit accumulated changes** (Step 4 + traffic fix + pedestrian hit + Android build + debug prints pending cleanup)
+4. [TODO] **Verify Android fix** on emulator and/or user's device
+5. [TODO] **Next iteration ideas** (from GTA.md, not started):
+   - Wheel physics / drift
+   - City models from Blender → .glb
+   - Police / wanted level
+   - Rearview mirrors
+   - Performance optimization for mobile (60 FPS target)
 
 ---
 
 ## Summary Metadata
-**Update time**: 2026-12-05T17:46:43.605Z
+**Update time**: 2026-12-06T17:21:38.509Z
