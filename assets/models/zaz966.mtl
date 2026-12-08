@@ -1,5 +1,5 @@
 newmtl body
-Kd 0.893 0.927 0.942
+Kd 0.28 0.573 0.782
 newmtl glass
 Kd 0.007 0.016 0.032
 newmtl chrome
@@ -10,3 +10,5 @@ newmtl taillight
 Kd 0.66 0.023 0.023
 newmtl dark
 Kd 0.02 0.02 0.028
+newmtl amber
+Kd 0.813 0.373 0.041
