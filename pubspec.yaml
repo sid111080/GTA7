@@ -92,6 +92,8 @@ flutter:
     # Модели персонажей (Eva — игрок, Man — пешеходы), подготовлены скриптом
     # tool/process_character_models.py: OBJ+MTL+текстуры в одном каталоге.
     - assets/characters/
+    # Клип бега EVA из GLB (tool/extract_eva_run.py): углы pivot'ов + подскок.
+    - assets/data/
     # Процедурные звуки (генерируются скриптом tool/gen_sounds.dart).
     - assets/sounds/
 

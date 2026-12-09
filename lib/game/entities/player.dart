@@ -9,6 +9,7 @@ import '../systems/input_system.dart';
 import '../world/character_model.dart';
 import '../world/city_map.dart';
 import '../world/facade.dart' show srgbToLinear;
+import 'eva_run_clip.dart';
 
 // ---------------------------------------------------------------------------
 // Материалы и меши игрока — стилизованная человеческая фигура: голова,
@@ -198,6 +199,12 @@ class Player extends Component3D {
   Component3D? _modelArmR;
   Component3D? _modelLegL;
   Component3D? _modelLegR;
+  Component3D? _modelTorso;
+
+  /// Клип бега EVA из GLB (tool/extract_eva_run.py); null — процедурная
+  /// походка как раньше.
+  EvaRunClip? _runClip;
+  double _runTime = 0;
 
   final Component3D leftArm;
   final Component3D rightArm;
@@ -233,10 +240,11 @@ class Player extends Component3D {
   /// loadCharacterParts): туловище, руки и ноги — отдельные меши в pivot'ах,
   /// поэтому при ходьбе качаются именно конечности. Вызывается из onLoad
   /// игры. Тень остаётся.
-  void setModel(List<CharacterPart> parts) {
+  void setModel(List<CharacterPart> parts, {EvaRunClip? runClip}) {
     if (_modelRoot != null) {
       return;
     }
+    _runClip = runClip;
     for (final part in _visuals) {
       if (!identical(part, _shadow)) {
         part.removeFromParent();
@@ -272,7 +280,10 @@ class Player extends Component3D {
           pivot = _LimbPivot(position: part.pivot, children: [body]);
           _modelLegR = pivot;
         default:
-          pivot = body; // туловище — без pivot'а.
+          // Туловище тоже на pivot'е: clip крутит его вокруг основания
+          // (лёгкий наклон корпуса при беге).
+          pivot = _LimbPivot(position: part.pivot, children: [body]);
+          _modelTorso = pivot;
       }
       root.add(pivot);
     }
@@ -334,9 +345,12 @@ class Player extends Component3D {
     final bool moving = dx != 0 || dz != 0;
 
     // Анимация шага: амплитуда нарастает при движении и спадает в покое.
+    // Клип бега (если задан) идёт своим временем, не завися от фазы
+    // процедурного покачивания.
     if (moving) {
       _walkAmount = min(1.0, _walkAmount + dt * 5);
       _walkPhase += dt * 9;
+      _runTime += dt;
     } else {
       _walkAmount = max(0.0, _walkAmount - dt * 5);
     }
@@ -371,6 +385,21 @@ class Player extends Component3D {
   void _applyWalkPose() {
     final double swing = sin(_walkPhase) * 0.55 * _walkAmount;
     final root = _modelRoot;
+    final EvaRunClip? clip = _runClip;
+    if (root != null && clip != null && _walkAmount > 0) {
+      // Поза из GLB-клипа «Running»: углы уже в пространстве pivot'ов
+      // игры (знак для root 180° учтён при извлечении); амплитуда
+      // [_walkAmount] плавно включает и выключает клип.
+      final double t = _runTime;
+      final double w = _walkAmount;
+      _modelLegL!.rotation.setAxisAngle(_xAxis, clip.angle('leg_l', t) * w);
+      _modelLegR!.rotation.setAxisAngle(_xAxis, clip.angle('leg_r', t) * w);
+      _modelArmL!.rotation.setAxisAngle(_xAxis, clip.angle('arm_l', t) * w);
+      _modelArmR!.rotation.setAxisAngle(_xAxis, clip.angle('arm_r', t) * w);
+      _modelTorso!.rotation.setAxisAngle(_xAxis, clip.angle('torso', t) * w);
+      root.position.y = clip.bounceAt(t) * w;
+      return;
+    }
     if (root != null) {
       root.position.y = sin(_walkPhase).abs() * 0.02 * _walkAmount;
       _modelArmL!.rotation.setAxisAngle(_xAxis, swing);

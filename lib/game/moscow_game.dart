@@ -13,6 +13,7 @@ import 'package:flutter/services.dart';
 
 import 'entities/car.dart';
 import 'entities/car_models.dart';
+import 'entities/eva_run_clip.dart';
 import 'entities/pedestrian.dart';
 import 'entities/player.dart';
 import 'follow_camera.dart';
@@ -292,7 +293,10 @@ class MoscowGame extends FlameGame3D<World3D, FollowCamera3D>
     // руки, ноги — для анимации ходьбы), Man — пешеходам (целиком).
     // Загружаются до сборки мира (пешеходы получают меш Man в конструкторе).
     final evaParts = await loadCharacterParts('eva');
-    player.setModel(evaParts);
+    // Клип бега из GLB EVA (tool/extract_eva_run.py): углы и подскок для
+    // жёстких pivot'ов туловища/рук/ног вместо процедурного покачивания.
+    final evaRunClip = await EvaRunClip.load();
+    player.setModel(evaParts, runClip: evaRunClip);
     final manModel = await loadCharacterModel('man');
     _buildWorld(textures, manModel);
     // Звук грузится последним и не роняет игру при отсутствии аудио.
