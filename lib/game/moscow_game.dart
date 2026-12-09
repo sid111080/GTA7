@@ -22,6 +22,7 @@ import 'systems/mission_system.dart';
 import 'systems/sound_system.dart';
 import 'systems/traffic_system.dart';
 import 'world/building.dart';
+import 'world/character_model.dart';
 import 'world/city_map.dart';
 import 'world/facade.dart';
 import 'world/pickup.dart';
@@ -279,14 +280,20 @@ class MoscowGame extends FlameGame3D<World3D, FollowCamera3D>
     }
     _dayTextures = textures;
     _nightTextures = nightTextures;
-    // 3D-модели кузовов машин: OBJ-файлы, сгенерированные скриптом
-    // tool/gen_car_models.dart (assets/models/). Загружаются до создания машин.
+    // 3D-модели кузовов машин: OBJ-файлы в assets/models/ (детализированные
+    // модели, часть подготовлена скриптом tool/process_traffic_models.py).
+    // Загружаются до создания машин.
     final bodyModels = <String, Model>{};
     for (final spec in carModels) {
       bodyModels[spec.name] = await ModelParser.parse('models/${spec.objFile}');
     }
     _createCars(bodyModels);
-    _buildWorld(textures);
+    // Модели персонажей: Eva — главному герою, Man — пешеходам. Загружаются
+    // до сборки мира (пешеходы получают меш Man в конструкторе).
+    final evaModel = await loadCharacterModel('eva');
+    player.setModel(evaModel);
+    final manModel = await loadCharacterModel('man');
+    _buildWorld(textures, manModel);
     // Звук грузится последним и не роняет игру при отсутствии аудио.
     await sound.load();
     worldReady = true;
@@ -304,7 +311,8 @@ class MoscowGame extends FlameGame3D<World3D, FollowCamera3D>
 
     // Паркованные машины на центровых улицах (x=0 / z=0) — их не касается
     // трафик, поэтому они не мешают движению. На них можно сесть. Четыре разные
-    // советские модели: «Победа», ЗАЗ-966, «Волга», «Lada» — видно сразу от старта.
+    // модели: ЗАЗ-966, военная спецмашина, бензовоз, «Жигули» — видно сразу
+    // от старта.
     final parked = <Car>[
       carFor(carModels[0], position: Vector3(8, 0, 2), heading: pi / 2),
       carFor(carModels[1], position: Vector3(-8, 0, -2), heading: -pi / 2),
@@ -334,7 +342,8 @@ class MoscowGame extends FlameGame3D<World3D, FollowCamera3D>
   }
 
   /// Собирает статичную геометрию города, игрока, машины и освещение в мире.
-  void _buildWorld(List<Texture> facadeTextures) {
+  /// [manModel] — общая модель Man для пешеходов (null — примитивы).
+  void _buildWorld(List<Texture> facadeTextures, Mesh? manModel) {
     final components = <Component3D>[];
     final side = mapSide;
 
@@ -419,10 +428,11 @@ class MoscowGame extends FlameGame3D<World3D, FollowCamera3D>
     components.addAll(cars);
 
     // Пешеходы-NPC: обходят кольца тротуаров кварталов, разбегаются от машин.
+    // Все используют общую модель Man (один меш на 16 пешеходов).
     final pedRng = Random(42);
     pedestrians = <Pedestrian>[
       for (var i = 0; i < 16; i++)
-        Pedestrian.random(city: city, cars: cars, rng: pedRng),
+        Pedestrian.random(city: city, cars: cars, rng: pedRng, model: manModel),
     ];
     components.addAll(pedestrians);
 

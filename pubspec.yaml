@@ -60,12 +60,24 @@ flutter:
   # the material Icons class.
   uses-material-design: true
 
-  # 3D-модели машин (генерируются скриптом tool/gen_car_models.dart).
+  # 3D-модели машин (детализированные; часть подготовлена скриптом
+  # tool/process_traffic_models.py).
   assets:
     - assets/models/
     # Детализированная модель ЗАЗ-966 (реальные габариты, свои колёса).
     - assets/models/zaz/zaz966_car.obj
     - assets/models/zaz/zaz966_car.mtl
+    # Обработанные модели трафика. Каталог-объявление не включает
+    # подкаталоги, поэтому файлы перечислены явно.
+    - assets/models/traffic/emergency.obj
+    - assets/models/traffic/emergency.mtl
+    - assets/models/traffic/tanker.obj
+    - assets/models/traffic/tanker.mtl
+    - assets/models/traffic/vaz.obj
+    - assets/models/traffic/vaz.mtl
+    # Модели персонажей (Eva — игрок, Man — пешеходы), подготовлены скриптом
+    # tool/process_character_models.py: OBJ+MTL+текстуры в одном каталоге.
+    - assets/characters/
     # Процедурные звуки (генерируются скриптом tool/gen_sounds.dart).
     - assets/sounds/
 

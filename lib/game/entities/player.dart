@@ -145,6 +145,7 @@ class Player extends Component3D {
       city: city,
       startPosition: startPosition,
       visuals: visuals,
+      shadow: shadow,
       leftArm: leftArm,
       rightArm: rightArm,
       leftLeg: leftLeg,
@@ -157,12 +158,17 @@ class Player extends Component3D {
     required this.city,
     Vector3? startPosition,
     required List<Component3D> visuals,
+    required Component3D shadow,
     required this.leftArm,
     required this.rightArm,
     required this.leftLeg,
     required this.rightLeg,
   }) : _visuals = visuals,
-       super(position: startPosition ?? Vector3.zero(), children: visuals);
+       super(position: startPosition ?? Vector3.zero(), children: visuals) {
+    // Приватное именованное поле нельзя инициализировать формалом this._shadow
+    // — присваиваем в теле конструктора (тот же паттерн, что у _t у Pedestrian).
+    _shadow = shadow;
+  }
 
   /// Источник вектора движения (джойстик + клавиатура).
   final InputSystem input;
@@ -172,6 +178,14 @@ class Player extends Component3D {
 
   /// Все визуальные части (для скрытия/показа при посадке в машину).
   final List<Component3D> _visuals;
+
+  /// Тень под ногами — остаётся и с загруженной моделью.
+  late final Component3D _shadow;
+
+  /// Загруженная модель (Eva), заменившая примитивную фигуру. null до
+  /// [setModel] (вызывается из onLoad игры; в тестах Player остаётся с
+  /// примитивами — headless-сборка без GPU не ломается).
+  Component3D? _meshBody;
 
   final Component3D leftArm;
   final Component3D rightArm;
@@ -202,6 +216,29 @@ class Player extends Component3D {
   // Состояние анимации шага.
   double _walkPhase = 0; // фаза покачивания
   double _walkAmount = 0; // амплитуда 0..1 (нарастает при ходьбе)
+
+  /// Заменяет примитивную фигуру загруженной моделью ([Mesh] из
+  /// loadCharacterModel). Вызывается из onLoad игры. Тень остаётся; анимация
+  /// шага переключается на покачивание (у модели нет рига).
+  void setModel(Mesh mesh) {
+    if (_meshBody != null) {
+      return;
+    }
+    for (final part in _visuals) {
+      if (!identical(part, _shadow)) {
+        part.removeFromParent();
+      }
+    }
+    final body = MeshComponent(mesh: mesh);
+    _meshBody = body;
+    _visuals
+      ..clear()
+      ..add(_shadow)
+      ..add(body);
+    add(body);
+    _walkAmount = 0;
+    _walkPhase = 0;
+  }
 
   /// Скрыть/показать визуал игрока. Скрытие — через удаление частей из дерева,
   /// показ — возврат обратно и сброс позы в нейтральную.
@@ -282,8 +319,15 @@ class Player extends Component3D {
     _moveWithCollisions(vx, vz, dt);
   }
 
-  /// Поза ходьбы: руки и ноги покачиваются в противофазе вокруг оси X.
+  /// Поза ходьбы: у примитивной фигуры руки и ноги покачиваются в противофазе
+  /// вокруг оси X; у загруженной модели (без рига) — лёгкий вертикальный
+  /// подскок всего тела.
   void _applyWalkPose() {
+    final body = _meshBody;
+    if (body != null) {
+      body.position.y = sin(_walkPhase).abs() * 0.035 * _walkAmount;
+      return;
+    }
     final double swing = sin(_walkPhase) * 0.55 * _walkAmount;
     leftArm.rotation.setAxisAngle(_xAxis, swing);
     rightArm.rotation.setAxisAngle(_xAxis, -swing);

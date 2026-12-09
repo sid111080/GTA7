@@ -114,11 +114,13 @@ enum _PedState { walk, hit, lying, getUp }
 /// в противофазе (как у игрока).
 class Pedestrian extends Component3D {
   /// Случайный пешеход: случайный квартал, случайная точка кольца, случайное
-  /// направление обхода и цвет одежды.
+  /// направление обхода и цвет одежды. [model] — загруженная модель Man
+  /// (общая для всех пешеходов); если null, пешеход собирается из примитивов.
   factory Pedestrian.random({
     required CityMap city,
     required List<Car> cars,
     required Random rng,
+    Mesh? model,
   }) {
     final double bx = city.blockCenters[rng.nextInt(city.blockCenters.length)];
     final double bz = city.blockCenters[rng.nextInt(city.blockCenters.length)];
@@ -130,6 +132,7 @@ class Pedestrian extends Component3D {
       t: rng.nextDouble() * 8 * _ringRadius(city),
       dir: rng.nextBool() ? 1 : -1,
       outfit: _outfits[rng.nextInt(_outfits.length)],
+      model: model,
     );
   }
 
@@ -141,57 +144,76 @@ class Pedestrian extends Component3D {
     required double t,
     required this.dir,
     required _Outfit outfit,
+    Mesh? model,
   }) : _ringR = _ringRadius(city),
        super(position: Vector3.zero()) {
     // Приватное именованное поле нельзя инициализировать формалом this._t —
     // присваиваем в теле конструктора.
     _t = t;
 
-    // Тело — в pivot-е (падает целиком); тень — отдельный ребёнок (плоская).
-    final head = MeshComponent(mesh: _headMesh, position: Vector3(0, 1.45, 0));
-    final torso = MeshComponent(
-      mesh: outfit.torso,
-      position: Vector3(0, 1.05, 0),
-    );
+    if (model != null) {
+      // Единая модель Man: всё тело — один меш в pivot-е (падает целиком).
+      // Рига нет, поэтому шаг — подскок тела (_applyWalkPose), а не качание
+      // конечностей; pivot'ы рук/ног не создаются.
+      _meshBody = MeshComponent(mesh: model);
+      _bodyPivot = _LimbPivot(children: <Component3D>[_meshBody!]);
+    } else {
+      // Тело — в pivot-е (падает целиком); тень — отдельный ребёнок (плоская).
+      final head = MeshComponent(
+        mesh: _headMesh,
+        position: Vector3(0, 1.45, 0),
+      );
+      final torso = MeshComponent(
+        mesh: outfit.torso,
+        position: Vector3(0, 1.05, 0),
+      );
 
-    // Руки: pivot у плеча, меш руки опущен вниз на 0.25.
-    final leftArm = _LimbPivot(
-      position: Vector3(-0.26, 1.25, 0),
-      children: <Component3D>[
-        MeshComponent(mesh: outfit.arm, position: Vector3(0, -0.25, 0)),
-      ],
-    );
-    final rightArm = _LimbPivot(
-      position: Vector3(0.26, 1.25, 0),
-      children: <Component3D>[
-        MeshComponent(mesh: outfit.arm, position: Vector3(0, -0.25, 0)),
-      ],
-    );
-    // Ноги: pivot у бедра, меш ноги опущен вниз на 0.4 (до земли).
-    final leftLeg = _LimbPivot(
-      position: Vector3(-0.1, 0.8, 0),
-      children: <Component3D>[
-        MeshComponent(mesh: outfit.leg, position: Vector3(0, -0.4, 0)),
-      ],
-    );
-    final rightLeg = _LimbPivot(
-      position: Vector3(0.1, 0.8, 0),
-      children: <Component3D>[
-        MeshComponent(mesh: outfit.leg, position: Vector3(0, -0.4, 0)),
-      ],
-    );
+      // Руки: pivot у плеча, меш руки опущен вниз на 0.25.
+      final leftArm = _LimbPivot(
+        position: Vector3(-0.26, 1.25, 0),
+        children: <Component3D>[
+          MeshComponent(mesh: outfit.arm, position: Vector3(0, -0.25, 0)),
+        ],
+      );
+      final rightArm = _LimbPivot(
+        position: Vector3(0.26, 1.25, 0),
+        children: <Component3D>[
+          MeshComponent(mesh: outfit.arm, position: Vector3(0, -0.25, 0)),
+        ],
+      );
+      // Ноги: pivot у бедра, меш ноги опущен вниз на 0.4 (до земли).
+      final leftLeg = _LimbPivot(
+        position: Vector3(-0.1, 0.8, 0),
+        children: <Component3D>[
+          MeshComponent(mesh: outfit.leg, position: Vector3(0, -0.4, 0)),
+        ],
+      );
+      final rightLeg = _LimbPivot(
+        position: Vector3(0.1, 0.8, 0),
+        children: <Component3D>[
+          MeshComponent(mesh: outfit.leg, position: Vector3(0, -0.4, 0)),
+        ],
+      );
+
+      _leftArm = leftArm;
+      _rightArm = rightArm;
+      _leftLeg = leftLeg;
+      _rightLeg = rightLeg;
+      _bodyPivot = _LimbPivot(
+        children: <Component3D>[
+          head,
+          torso,
+          leftArm,
+          rightArm,
+          leftLeg,
+          rightLeg,
+        ],
+      );
+    }
 
     final shadow = MeshComponent(
       mesh: _shadowMesh,
       position: Vector3(0, 0.02, 0),
-    );
-
-    _leftArm = leftArm;
-    _rightArm = rightArm;
-    _leftLeg = leftLeg;
-    _rightLeg = rightLeg;
-    _bodyPivot = _LimbPivot(
-      children: <Component3D>[head, torso, leftArm, rightArm, leftLeg, rightLeg],
     );
     addAll(<Component3D>[_bodyPivot, shadow]);
 
@@ -226,6 +248,11 @@ class Pedestrian extends Component3D {
   late final Component3D _rightArm;
   late final Component3D _leftLeg;
   late final Component3D _rightLeg;
+
+  /// Загруженная модель Man внутри [_bodyPivot]. Если null — тело собрано из
+  /// примитивов (pivot'ы конечностей выше). У модели нет рига, поэтому шаг —
+  /// подскок тела, а не качание конечностей.
+  Component3D? _meshBody;
 
   // --- Состояние сбивания --------------------------------------------------
 
@@ -523,8 +550,14 @@ class Pedestrian extends Component3D {
     return false;
   }
 
-  /// Поза ходьбы: руки и ноги покачиваются в противофазе вокруг оси X.
+  /// Поза ходьбы: у примитивной фигуры руки и ноги покачиваются в противофазе
+  /// вокруг оси X; у загруженной модели Man (без рига) — лёгкий подскок тела.
   void _applyWalkPose() {
+    final body = _meshBody;
+    if (body != null) {
+      body.position.y = sin(_walkPhase).abs() * 0.03 * _walkAmount;
+      return;
+    }
     final double swing = sin(_walkPhase) * 0.55 * _walkAmount;
     _leftArm.rotation.setAxisAngle(_xAxis, swing);
     _rightArm.rotation.setAxisAngle(_xAxis, -swing);

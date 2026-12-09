@@ -261,6 +261,11 @@ ModelComponent из загруженной модели, колёса/колпа
 Сделали ночной режим<br>
 <img src="night.png" alt="Preview" width="90%"><br>
 
-Сделали нормальный 3-Dbr>
+Сделали нормальный 3-Db<r>
 <img src="GTA7_002.png" alt="Preview" width="90%"><br>
+Продолжаю пилить 3-D. Flame_3d нормально работает с готовыми моделями. Вместо поиска в интенете , скормил ему модели с этого реурса: https://rigmodels.com  в формате obj <br>
+<img src="GTA7_003.png" alt="Preview" width="30%">
+<img src="GTA7_004.png" alt="Preview" width="30%">
+<img src="GTA7_005.png" alt="Preview" width="30%"><br>
+
 

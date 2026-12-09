@@ -3,20 +3,15 @@ import 'package:flame_3d/game.dart';
 // ---------------------------------------------------------------------------
 // Описания моделей машин для low-poly города.
 //
-// Геометрия кузова (обтекаемые крылья, стёкла, хромированные детали)
-// генерируется скриптом `tool/gen_car_models.dart` в `assets/models/` и
-// загружается ObjParser-ом flame_3d (`ModelParser.parse`). Этот файл описывает
-// только «обвязку» машины: имя, файл модели, позиции колёс и размер тени.
-// Колёса и колпаки остаются игровыми мешами — они вращаются по скорости.
+// Геометрия кузовов загружается ObjParser-ом flame_3d (`ModelParser.parse`)
+// из `assets/models/`. Детализированные модели скачаны и подготовлены скриптом
+// `tool/process_traffic_models.py` (масштаб в метрах, морда в +Z, низ на
+// уровне земли, цвета из текстур — парсер flame_3d текстуры не грузит).
+//
+// Все текущие модели содержат собственные колёса в геометрии кузова
+// ([CarModelSpec.ownWheels]), поэтому игровые колёса-цилиндры и колпаки к ним
+// не добавляются.
 // ---------------------------------------------------------------------------
-
-/// Четыре позиции колёс: лево/право по X, передняя/задняя ось по Z.
-List<Vector3> _wheels(double halfWidth, double axleZ, double y) => <Vector3>[
-  Vector3(halfWidth, y, axleZ),
-  Vector3(-halfWidth, y, axleZ),
-  Vector3(-halfWidth, y, -axleZ),
-  Vector3(halfWidth, y, -axleZ),
-];
 
 /// Описание модели машины.
 class CarModelSpec {
@@ -44,16 +39,6 @@ class CarModelSpec {
   final bool ownWheels;
 }
 
-/// ГАЗ М-20 «Победа» (1946–1958): 4665×1695×1640 мм, фастбэк с плавным
-/// переходом крыши в корму, «понтонный» кузов с плоскими бортами.
-/// Тёмно-зелёная, элегантная и низкая.
-final CarModelSpec pobeda = CarModelSpec(
-  name: 'ГАЗ М-20 «Победа»',
-  objFile: 'pobeda.obj',
-  wheelPositions: _wheels(0.85, 1.45, 0.35),
-  shadowSize: Vector3(1.9, 0.02, 4.7),
-);
-
 /// ЗАЗ-966 «Запорожец» (1964–1969): 3730×1535×1370 мм, низкий «Corvair»
 /// с тупым носом, зубчатой решёткой, «серпом»-воздухозаборником в борту
 /// за задней дверью. Детализированная модель из `assets/models/zaz/`
@@ -66,29 +51,42 @@ final CarModelSpec zaz966 = CarModelSpec(
   ownWheels: true,
 );
 
-/// ГАЗ-21 «Волга» (1956–1970): 4830×1800×1620 мм, парадный трёхобъёмный
-/// седан с выступающим багажником и широкой хромированной решёткой. Чёрный.
-final CarModelSpec volga21 = CarModelSpec(
-  name: 'ГАЗ-21 «Волга»',
-  objFile: 'volga21.obj',
-  wheelPositions: _wheels(0.9, 1.5, 0.35),
-  shadowSize: Vector3(2.0, 0.02, 4.9),
+/// Военная спецмашина экстренных служб: 9.0×3.5×3.9 м, оливковая, высокая
+/// кубовидная надстройка. Детализированная модель из
+/// `assets/models/traffic/` (морда в +Z, собственные колёса).
+final CarModelSpec emergencyVehicle = CarModelSpec(
+  name: 'Военная спецмашина',
+  objFile: 'traffic/emergency.obj',
+  wheelPositions: const <Vector3>[],
+  shadowSize: Vector3(2.8, 0.02, 9.0),
+  ownWheels: true,
 );
 
-/// ВАЗ-2101 «Жигули»/Lada (лицензионный Fiat 124, 1970–1988):
-/// 4073×1611×1382 мм, компактный трёхобъёмный седан с пологой крышей и
-/// выраженным багажником. Ярко голубой.
-final CarModelSpec vaz2101 = CarModelSpec(
-  name: 'ВАЗ-2101 «Lada»',
-  objFile: 'vaz2101.obj',
-  wheelPositions: _wheels(0.8, 1.3, 0.33),
-  shadowSize: Vector3(1.8, 0.02, 4.2),
+/// Военный бензовоз: 8.5×3.5×3.0 м, тёмно-оливковый, цистерна за кабиной.
+/// Детализированная модель из `assets/models/traffic/` (морда в +Z,
+/// собственные колёса).
+final CarModelSpec tankerTruck = CarModelSpec(
+  name: 'Военный бензовоз',
+  objFile: 'traffic/tanker.obj',
+  wheelPositions: const <Vector3>[],
+  shadowSize: Vector3(2.8, 0.02, 8.5),
+  ownWheels: true,
+);
+
+/// ВАЗ «Жигули»: седан 3.9×1.6×1.3 м, серый. Детализированная модель из
+/// `assets/models/traffic/` (морда в +Z, собственные колёса).
+final CarModelSpec vaz = CarModelSpec(
+  name: 'ВАЗ «Жигули»',
+  objFile: 'traffic/vaz.obj',
+  wheelPositions: const <Vector3>[],
+  shadowSize: Vector3(1.7, 0.02, 4.0),
+  ownWheels: true,
 );
 
 /// Все доступные модели машин.
 final List<CarModelSpec> carModels = <CarModelSpec>[
-  pobeda,
   zaz966,
-  volga21,
-  vaz2101,
+  emergencyVehicle,
+  tankerTruck,
+  vaz,
 ];

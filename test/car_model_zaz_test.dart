@@ -15,13 +15,18 @@ void main() {
     expect(mesh.surfaceCount, 7);
   });
 
-  test('у ЗАЗ-966 свои колёса — игровые не добавляются', () {
-    expect(zaz966.ownWheels, isTrue);
-    expect(zaz966.wheelPositions, isEmpty);
-    // У остальных машин колёса игровые.
-    for (final spec in carModels.where((s) => s != zaz966)) {
-      expect(spec.ownWheels, isFalse);
-      expect(spec.wheelPositions, hasLength(4));
+  test('все модели детализированные — свои колёса, игровые не добавляются', () {
+    for (final spec in carModels) {
+      expect(spec.ownWheels, isTrue, reason: spec.name);
+      expect(spec.wheelPositions, isEmpty, reason: spec.name);
+    }
+  });
+
+  test('новые модели трафика парсятся ObjParser-ом', () async {
+    for (final spec in <CarModelSpec>[emergencyVehicle, tankerTruck, vaz]) {
+      final model = await ModelParser.parse('models/${spec.objFile}');
+      final mesh = model.nodes[0]!.mesh!;
+      expect(mesh.vertexCount, greaterThan(1000), reason: spec.name);
     }
   });
 }
