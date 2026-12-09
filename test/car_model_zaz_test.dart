@@ -22,11 +22,12 @@ void main() {
     }
   });
 
-  test('новые модели трафика парсятся ObjParser-ом', () async {
-    for (final spec in <CarModelSpec>[emergencyVehicle, tankerTruck, vaz]) {
+  test('все модели трафика парсятся ObjParser-ом', () async {
+    for (final spec in carModels) {
       final model = await ModelParser.parse('models/${spec.objFile}');
       final mesh = model.nodes[0]!.mesh!;
       expect(mesh.vertexCount, greaterThan(1000), reason: spec.name);
+      expect(mesh.surfaceCount, greaterThan(0), reason: spec.name);
     }
   });
 }

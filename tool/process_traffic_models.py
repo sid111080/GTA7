@@ -8,6 +8,7 @@
   грузит) ставит цвет, оценённый по соответствующей текстуре (исключая фон);
 - роли материалов (стёкла/колёса/рама) красятся фиксированно по именам объектов.
 """
+import math
 import os
 import struct
 import zlib
@@ -107,8 +108,9 @@ def srgb_to_linear(c):
 # ---------------------------------------------------------------- OBJ
 def load_obj(path):
     verts, normals = [], []
-    faces = []  # (mat, [v_idx], [vn_idx])
+    faces = []  # (mat, [v_idx], [vn_idx], obj_name)
     cur_mat = '__default__'
+    cur_obj = None
     for line in open(path, errors='ignore'):
         if line.startswith('v '):
             q = line.split()
@@ -118,6 +120,8 @@ def load_obj(path):
             q = line.split()
             if len(q) >= 4:
                 normals.append((float(q[1]), float(q[2]), float(q[3])))
+        elif line.startswith('o '):
+            cur_obj = line[2:].strip()
         elif line.startswith('usemtl '):
             cur_mat = line.split(None, 1)[1].strip()
         elif line.startswith('f '):
@@ -129,7 +133,7 @@ def load_obj(path):
                     vns.append(int(p[2]) - 1)
                 else:
                     vns.append(-1)
-            faces.append((cur_mat, vs, vns))
+            faces.append((cur_mat, vs, vns, cur_obj))
     return verts, normals, faces
 
 
@@ -195,13 +199,34 @@ def material_color(mat, obj_names, tex_dir, tex_cache, mat_tex):
     return tex_cache[mat]
 
 
+def auto_scale(verts):
+    """Единицы измерения по габариту: >1000 — мм, >100 — см, иначе метры."""
+    m = 0.0
+    for p in verts:
+        for c in p:
+            if abs(c) > m:
+                m = abs(c)
+    if m >= 1000:
+        return 0.001
+    if m >= 100:
+        return 0.01
+    return 1.0
+
+
 def process(name, src_dir, obj_file, mtl_file, scale=1.0, flip_y180=False,
-            keep_x_sign=None):
+            keep_x_sign=None, unit='auto', drop_objects=(), yaw_deg=0.0):
     """Готовит одну модель: трансформ + чистый OBJ/MTL в traffic/."""
     obj_path = os.path.join(src_dir, obj_file)
     mtl_path = os.path.join(src_dir, mtl_file)
     verts, normals, faces = load_obj(obj_path)
     matobj = material_objects(obj_path)
+
+    # Отсечение дублей/мусора по именам объектов (для VOLGA: два слоя меша).
+    if drop_objects:
+        faces = [f for f in faces if f[3] not in drop_objects]
+
+    if unit == 'auto':
+        scale *= auto_scale(verts)
 
     # Отсечение (для Vaz: одна из двух машин).
     if keep_x_sign is not None:
@@ -212,17 +237,21 @@ def process(name, src_dir, obj_file, mtl_file, scale=1.0, flip_y180=False,
         remap = {old: new for new, old in enumerate(sorted(keep_v))}
         verts = [verts[i] for i in sorted(keep_v)]
         faces = [
-            (m, [remap[i] for i in vs], vns)
-            for (m, vs, vns) in faces
+            (m, [remap[i] for i in vs], vns, o)
+            for (m, vs, vns, o) in faces
             if all(i in remap for i in vs)
         ]
 
-    # Трансформ: масштаб, поворот 180° вокруг Y, центрирование X/Z, низ на 0.
+    # Трансформ: масштаб, доворот вокруг Y (yaw_deg), поворот 180° вокруг Y,
+    # центрирование X/Z, низ на 0.
+    ca, sa = math.cos(math.radians(yaw_deg)), math.sin(math.radians(yaw_deg))
     tv = []
     for (x, y, z) in verts:
         x *= scale
         y *= scale
         z *= scale
+        if yaw_deg:
+            x, z = x * ca + z * sa, -x * sa + z * ca
         if flip_y180:
             x, z = -x, -z
         tv.append((x, y, z))
@@ -236,6 +265,8 @@ def process(name, src_dir, obj_file, mtl_file, scale=1.0, flip_y180=False,
 
     tn = []
     for (nx, ny, nz) in normals:
+        if yaw_deg:
+            nx, nz = nx * ca + nz * sa, -nx * sa + nz * ca
         if flip_y180:
             nx, nz = -nx, -nz
         tn.append((nx, ny, nz))
@@ -256,7 +287,7 @@ def process(name, src_dir, obj_file, mtl_file, scale=1.0, flip_y180=False,
         for (nx, ny, nz) in tn:
             fo.write(f'vn {nx:.4f} {ny:.4f} {nz:.4f}\n')
         by_mat = {}
-        for (m, vs, vns) in faces:
+        for (m, vs, vns, _o) in faces:
             by_mat.setdefault(m, []).append((vs, vns))
         for m, fl in by_mat.items():
             fo.write(f'usemtl {m}\n')
@@ -283,14 +314,35 @@ def process(name, src_dir, obj_file, mtl_file, scale=1.0, flip_y180=False,
             print(f'   sRGB{c}: {len(ms)} мат., напр. {ms[0]}')
 
 
+# Каталог скачанных моделей: имя в traffic/ -> папка-источник.
+# Единицы измерения определяются автоматически по габариту (мм/см/м).
+CATALOG = [
+    # VAZ_2101: в источнике две машины рядом (vazold x>0, vaznew x<0) — берём vaznew.
+    ('vaz2101', 'VAZ_2101', 'model.obj', 'model.mtl', {'keep_x_sign': -1}),
+    ('alphard', 'Toyota Alphard', 'model.obj', 'model.mtl', {}),
+    ('firetruck', 'ZIL_FIRE', 'model.obj', 'model.mtl', {}),
+    ('kabrio', 'Kabrio', 'model.obj', 'model.mtl', {}),
+    # VOLGA исключена: источник — два меша 20×20×10 м (фон + перекошенный кузов),
+    # узнаваемого кузова в них нет; ждём нормальный исходник.
+    ('skyline', 'Nissan Skyline ER34 326 Power', 'model.obj', 'model.mtl', {}),
+    # Police: кузов повёрнут в источнике на -128.2° в плоскости X-Z (морда
+    # смотрит на (-x,-z)); доворот на 141.8° ставит морду в +Z.
+    ('police', 'Dodge polarao 1969 police car', 'model.obj', 'model.mtl',
+     {'yaw_deg': 141.8}),
+    # Mustang: arbitrary-единицы источника (длина 35.4); 0.136 ≈ 4.81 м в метрах.
+    ('mustang', 'Ford Mustang ', 'model.obj', 'model.mtl', {'scale': 0.136}),
+]
+
 if __name__ == '__main__':
+    import sys
     m = os.path.join(ROOT, 'assets', 'models')
-    process('emergency', os.path.join(m, '0b933eef12db4bed8b4ed51636325284_obj'),
-            'model.obj', 'model.mtl')
-    process('tanker', os.path.join(m, '1e6333018b6747c799da78d277b2f6a6_obj'),
-            'model.obj', 'model.mtl')
-    # Vaz: две машины рядом; берём левую (x<0, «vaznew»), масштаб см->м, морда -Z.
-    process('vaz', os.path.join(m, '651f672a390f4fddb974d06c3e12a493_obj'),
-            'model.obj', 'model.mtl', scale=0.01, flip_y180=True, keep_x_sign=-1)
-    process('i3tuno', os.path.join(m, 'I3TUNOBCET4LVL4FY9PR315NM_obj'),
-            'I3TUNOBCET4LVL4FY9PR315NM.obj', 'I3TUNOBCET4LVL4FY9PR315NM.mtl')
+    only = sys.argv[1:] or None
+    # Старые источники уже переработаны в traffic/ — повторяем только каталог.
+    for name, folder, obj_file, mtl_file, kwargs in CATALOG:
+        if only and name not in only:
+            continue
+        src = os.path.join(m, folder)
+        if not os.path.exists(os.path.join(src, obj_file)):
+            print(f'{name}: источник отсутствует, пропуск')
+            continue
+        process(name, src, obj_file, mtl_file, **kwargs)

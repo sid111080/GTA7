@@ -311,21 +311,27 @@ class MoscowGame extends FlameGame3D<World3D, FollowCamera3D>
         );
 
     // Паркованные машины на центровых улицах (x=0 / z=0) — их не касается
-    // трафик, поэтому они не мешают движению. На них можно сесть. Четыре разные
-    // модели: ЗАЗ-966, военная спецмашина, бензовоз, «Жигули» — видно сразу
-    // от старта.
+    // трафик, поэтому они не мешают движению. На них можно сесть. По машине
+    // на каждую из четырёх сторон: ЗАЗ-966, спецмашина, бензовоз и «Жигули»
+    // рядом со стартом, а Police, ВАЗ-2101, кабриолет и Mustang чуть дальше
+    // по осям — все новые модели видны сразу.
     final parked = <Car>[
       carFor(carModels[0], position: Vector3(8, 0, 2), heading: pi / 2),
       carFor(carModels[1], position: Vector3(-8, 0, -2), heading: -pi / 2),
       carFor(carModels[2], position: Vector3(2, 0, 8), heading: 0),
       carFor(carModels[3], position: Vector3(-2, 0, -8), heading: pi),
+      carFor(carModels[4], position: Vector3(8, 0, -6), heading: pi / 2),
+      carFor(carModels[5], position: Vector3(-8, 0, 6), heading: -pi / 2),
+      carFor(carModels[8], position: Vector3(6, 0, 8), heading: 0),
+      carFor(carModels[10], position: Vector3(-6, 0, -8), heading: pi),
     ];
 
-    // Трафик: 8 машин на четырёх кольцевых маршрутах (по две на кольцо, в
+    // Трафик: 11 машин на четырёх кольцевых маршрутах (по 2–3 на кольцо, в
     // разных его точках, чтобы не сталкиваться на старте). Модели чередуем
-    // для разнообразия.
+    // для разнообразия — все 11 доступных кузовов встречаются в трафике.
     final trafficCars = <Car>[
-      for (var i = 0; i < 8; i++) carFor(carModels[i % carModels.length]),
+      for (var i = 0; i < carModels.length; i++)
+        carFor(carModels[i % carModels.length]),
     ];
     traffic = TrafficSystem(cars: trafficCars);
     traffic.placeCar(trafficCars[0], 0, 0);
@@ -338,6 +344,12 @@ class MoscowGame extends FlameGame3D<World3D, FollowCamera3D>
     // Ring 3 wp4 = (26,52): wp6 кольца 3 совпадает с wp6 кольца 1 (-52,52) —
     // ставить там вторую машину нельзя (наложение на старте → затор).
     traffic.placeCar(trafficCars[7], 3, 4);
+    // Третья машина на кольцах 0–2 — в середине противоположной стороны,
+    // подальше от стартовых точек (кольца имеют по 8 waypoint'ов);
+    // на кольцо 3 третья машина не ставится (см. комментарий выше).
+    traffic.placeCar(trafficCars[8], 0, 4);
+    traffic.placeCar(trafficCars[9], 1, 4);
+    traffic.placeCar(trafficCars[10], 2, 4);
 
     cars = <Car>[...parked, ...trafficCars];
   }

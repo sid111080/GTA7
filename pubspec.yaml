@@ -75,6 +75,20 @@ flutter:
     - assets/models/traffic/tanker.mtl
     - assets/models/traffic/vaz.obj
     - assets/models/traffic/vaz.mtl
+    - assets/models/traffic/police.obj
+    - assets/models/traffic/police.mtl
+    - assets/models/traffic/vaz2101.obj
+    - assets/models/traffic/vaz2101.mtl
+    - assets/models/traffic/alphard.obj
+    - assets/models/traffic/alphard.mtl
+    - assets/models/traffic/firetruck.obj
+    - assets/models/traffic/firetruck.mtl
+    - assets/models/traffic/kabrio.obj
+    - assets/models/traffic/kabrio.mtl
+    - assets/models/traffic/skyline.obj
+    - assets/models/traffic/skyline.mtl
+    - assets/models/traffic/mustang.obj
+    - assets/models/traffic/mustang.mtl
     # Модели персонажей (Eva — игрок, Man — пешеходы), подготовлены скриптом
     # tool/process_character_models.py: OBJ+MTL+текстуры в одном каталоге.
     - assets/characters/

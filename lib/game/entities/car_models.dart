@@ -83,10 +83,82 @@ final CarModelSpec vaz = CarModelSpec(
   ownWheels: true,
 );
 
+/// Dodge Polara 1969 — американский седан police-исполнения.
+final CarModelSpec police = CarModelSpec(
+  name: 'Полицейский седан',
+  objFile: 'traffic/police.obj',
+  wheelPositions: const <Vector3>[],
+  shadowSize: Vector3(1.9, 0.02, 5.2),
+  ownWheels: true,
+);
+
+/// ВАЗ-2101 «Копейка» — седан 4.0×1.6×1.4 м.
+final CarModelSpec vaz2101 = CarModelSpec(
+  name: 'ВАЗ-2101 «Копейка»',
+  objFile: 'traffic/vaz2101.obj',
+  wheelPositions: const <Vector3>[],
+  shadowSize: Vector3(1.7, 0.02, 4.0),
+  ownWheels: true,
+);
+
+/// Toyota Alphard — минивэн 4.8×1.8×1.9 м.
+final CarModelSpec alphard = CarModelSpec(
+  name: 'Минивэн',
+  objFile: 'traffic/alphard.obj',
+  wheelPositions: const <Vector3>[],
+  shadowSize: Vector3(1.9, 0.02, 4.8),
+  ownWheels: true,
+);
+
+/// Пожарный ЗИЛ-130 — кубовидная надстройка с лестницей.
+final CarModelSpec firetruck = CarModelSpec(
+  name: 'Пожарный ЗИЛ',
+  objFile: 'traffic/firetruck.obj',
+  wheelPositions: const <Vector3>[],
+  shadowSize: Vector3(2.5, 0.02, 7.5),
+  ownWheels: true,
+);
+
+/// Кабриолет ретро-кузов.
+final CarModelSpec kabrio = CarModelSpec(
+  name: 'Кабрио',
+  objFile: 'traffic/kabrio.obj',
+  wheelPositions: const <Vector3>[],
+  shadowSize: Vector3(1.8, 0.02, 4.4),
+  ownWheels: true,
+);
+
+/// Nissan Skyline ER34 — японский седан.
+final CarModelSpec skyline = CarModelSpec(
+  name: 'Nissan Skyline',
+  objFile: 'traffic/skyline.obj',
+  wheelPositions: const <Vector3>[],
+  shadowSize: Vector3(1.8, 0.02, 4.6),
+  ownWheels: true,
+);
+
+/// Ford Mustang — американскийmuscle-кузов.
+final CarModelSpec mustang = CarModelSpec(
+  name: 'Ford Mustang',
+  objFile: 'traffic/mustang.obj',
+  wheelPositions: const <Vector3>[],
+  shadowSize: Vector3(1.9, 0.02, 4.8),
+  ownWheels: true,
+);
+
 /// Все доступные модели машин.
 final List<CarModelSpec> carModels = <CarModelSpec>[
   zaz966,
   emergencyVehicle,
   tankerTruck,
   vaz,
+  police,
+  vaz2101,
+  alphard,
+  firetruck,
+  kabrio,
+  skyline,
+  mustang,
 ];
+// ГАЗ-21 «Волга» пока отсутствует: исходник в assets/models/VOLGA — два
+// меша 20×20×10 м (фон + перекошенный кузов), годного кузова в нём нет.
