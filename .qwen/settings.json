@@ -393,7 +393,14 @@
       "Bash('/users/alexander/gta/assets/characters/eva_tex_0650_0.jpg')",
       "Bash(n_skin *)",
       "Bash(check)",
-      "Bash('mat_2-tex_0650_0.jpg', *)"
+      "Bash('mat_2-tex_0650_0.jpg', *)",
+      "Bash(\"$bin\")",
+      "Bash(xmax *)",
+      "Bash(x)",
+      "Bash(— *)",
+      "Bash(кисти?)",
+      "Bash(extreme *)",
+      "Bash(f'y∈[{min(ys):.2f},{max(ys):.2f}] avg={sum(ys)/len(ys):.2f}')"
     ]
   },
   "$version": 4

@@ -51,3 +51,11 @@ app.*.map.json
 .config/
 .dart-tool/
 .dartServer/
+
+# assets https://rigmodels.com
+assets/models/*.zip
+assets/models/**/*.obj
+assets/models/**/*.mov
+assets/models/*.png
+assets/Eva Navarro 3D Animated Model
+assets/Man
