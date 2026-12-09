@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../game/moscow_game.dart';
-import '../game/systems/mission_system.dart';
 import '../game/world/city_map.dart';
 
 // ---------------------------------------------------------------------------
@@ -21,8 +20,6 @@ const Color _stalinkaColor = Color(0xFF9A8A68); // сталинки (бежев�
 const Color _khrushchyovkaColor = Color(0xFF707C86); // хрущёвки (серо-голубые)
 const Color _playerColor = Color(0xFF4DA3FF); // игрок (синий)
 const Color _carColor = Color(0xFFE8E8F0); // машины (белые)
-const Color _packageColor = Color(0xFFFFC93C); // посылки (жёлтые)
-const Color _deliveryColor = Color(0xFF4CD964); // доставка (зелёная)
 const Color _borderColor = Color(0xFF55555E);
 
 /// Размер мини-карты в логических пикселях.
@@ -125,19 +122,8 @@ class _MinimapPainter extends CustomPainter {
       );
     }
 
-    // Точки миссии: посылки и (в фазе доставки) точка доставки.
-    final MissionSystem mission = game.mission;
     void dot(double x, double z, double r, Color color) {
       canvas.drawCircle(toMap(x, z), r, Paint()..color = color);
-    }
-
-    for (var i = 0; i < mission.packages.length; i++) {
-      if (!mission.collected[i]) {
-        dot(mission.packages[i].x, mission.packages[i].z, 3, _packageColor);
-      }
-    }
-    if (mission.phase == MissionPhase.deliver) {
-      dot(mission.delivery.x, mission.delivery.z, 3.5, _deliveryColor);
     }
 
     // Динамика рисуем только когда мир собран (late-поля созданы в onLoad).

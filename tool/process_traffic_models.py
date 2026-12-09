@@ -68,27 +68,38 @@ def png_decode(path):
 
 
 def texture_color(path):
-    """Средний цвет объекта на текстуре, исключая однотонный фон."""
+    """Доминантный цвет текстуры: мода квантованных корзин по её пикселям.
+
+    Среднее по «не-фоновым» пикселям ломало ливреи: у полицейской раскраски
+    фон текстуры и есть белый кузов, поэтому усреднение отдавало чёрно-серую
+    графику. Мода возвращает базовый цвет дизайна (кузов), а средняя по её
+    корзине сглаживает шум пикселей.
+    """
     w, h, ch, rows = png_decode(path)
     if ch < 3:
         return None
-    # Квантование 4 бита на канал + поиск фона (модального цвета).
+    # Квантование 4 бита на канал; прозрачные пиксели не участвуют.
     freq = {}
     for row in rows:
         for x in range(0, len(row), ch * 131 or 1):
+            if ch == 4 and row[x + 3] < 128:
+                continue
             q = (row[x] >> 4, row[x + 1] >> 4, row[x + 2] >> 4)
             freq[q] = freq.get(q, 0) + 1
-    bg = max(freq, key=freq.get)
+    if not freq:
+        return None
+    top = max(freq, key=freq.get)
     rs = gs = bs = n = 0
     for row in rows:
         for x in range(0, len(row), ch * 131 or 1):
-            r, g, b = row[x], row[x + 1], row[x + 2]
-            q = (r >> 4, g >> 4, b >> 4)
-            if abs(q[0] - bg[0]) + abs(q[1] - bg[1]) + abs(q[2] - bg[2]) < 2:
-                continue  # фон
-            rs += r
-            gs += g
-            bs += b
+            if ch == 4 and row[x + 3] < 128:
+                continue
+            q = (row[x] >> 4, row[x + 1] >> 4, row[x + 2] >> 4)
+            if q != top:
+                continue
+            rs += row[x]
+            gs += row[x + 1]
+            bs += row[x + 2]
             n += 1
     if n < 50:  # не нашли объект — общий средний
         rs = gs = bs = n = 0

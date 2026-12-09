@@ -349,8 +349,10 @@ class Player extends Component3D {
     // процедурного покачивания.
     if (moving) {
       _walkAmount = min(1.0, _walkAmount + dt * 5);
-      _walkPhase += dt * 9;
-      _runTime += dt;
+      // Каденс вдвое выше, чем длина шага: при той же скорости шаг
+      // короче вдвое (раньше ноги размашисто «перешагивали» пол-метра).
+      _walkPhase += dt * 18;
+      _runTime += dt * 2;
     } else {
       _walkAmount = max(0.0, _walkAmount - dt * 5);
     }

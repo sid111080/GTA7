@@ -17,16 +17,13 @@ import 'entities/eva_run_clip.dart';
 import 'entities/pedestrian.dart';
 import 'entities/player.dart';
 import 'follow_camera.dart';
-import 'systems/day_night.dart';
 import 'systems/input_system.dart';
-import 'systems/mission_system.dart';
 import 'systems/sound_system.dart';
 import 'systems/traffic_system.dart';
 import 'world/building.dart';
 import 'world/character_model.dart';
 import 'world/city_map.dart';
 import 'world/facade.dart';
-import 'world/pickup.dart';
 import 'world/street_props.dart';
 
 // ---------------------------------------------------------------------------
@@ -73,18 +70,6 @@ class MoscowGame extends FlameGame3D<World3D, FollowCamera3D>
     final input = InputSystem();
     final player = Player(input: input, city: city);
 
-    // Миссия: 3 посылки и точка доставки. Маркер доставки скрыт до сбора
-    // всех посылок.
-    final mission = MissionSystem(city: city);
-    final packageMarkers = <PickupMarker>[
-      for (final MapPoint p in mission.packages)
-        PickupMarker(x: p.x, z: p.z, isDelivery: false),
-    ];
-    final deliveryMarker = PickupMarker(
-      x: mission.delivery.x,
-      z: mission.delivery.z,
-      isDelivery: true,
-    )..setActive(false);
 
     // Камера от третьего лица получает карту города, чтобы отъезжать от
     // зданий, когда персонаж у стены.
@@ -94,9 +79,6 @@ class MoscowGame extends FlameGame3D<World3D, FollowCamera3D>
       city: city,
       input: input,
       player: player,
-      mission: mission,
-      packageMarkers: packageMarkers,
-      deliveryMarker: deliveryMarker,
       world: World3D(),
       camera: camera,
     );
@@ -106,9 +88,6 @@ class MoscowGame extends FlameGame3D<World3D, FollowCamera3D>
     required this.city,
     required this.input,
     required this.player,
-    required this.mission,
-    required this.packageMarkers,
-    required this.deliveryMarker,
     required World3D world,
     required FollowCamera3D camera,
   }) : super(world: world, camera: camera);
@@ -137,8 +116,6 @@ class MoscowGame extends FlameGame3D<World3D, FollowCamera3D>
   /// чтобы не дергать late-поля до конца [onLoad].
   bool worldReady = false;
 
-  /// Цикл дня и ночи (солнце по дуге, освещение меняется по яркости).
-  final DayNightCycle dayNight = DayNightCycle();
 
   /// Звук: двигатель и клаксон (ассеты — tool/gen_sounds.dart).
   final SoundSystem sound = SoundSystem();
@@ -148,8 +125,6 @@ class MoscowGame extends FlameGame3D<World3D, FollowCamera3D>
 
   // --- Настройки (переключаются в HUD) ------------------------------------
 
-  /// Включён ли цикл дня/ночи (выключен — всегда день).
-  bool dayNightEnabled = true;
 
   /// Включена ли мини-карта.
   bool minimapEnabled = true;
@@ -171,66 +146,8 @@ class MoscowGame extends FlameGame3D<World3D, FollowCamera3D>
   // новыми объектами при смене квантованного шага яркости.
   Light? _ambientLight;
   Light? _sunLight;
-  int _lightStep = -1;
 
-  // --- Ночное освещение: окна, фонари, фары --------------------------------
-  // Шейдер flame_3d держит максимум 8 точечных источников (плюс ambient).
-  // Днём: солнце (1 слот). Ночью: солнце убирается из списка, добавляются
-  // 6 ближайших фонарей + 2 фары машины игрока = 8 слотов.
 
-  /// Число точечных источников у фонарей ночью (остальные слоты — фары).
-  static const int _lampLightCount = 6;
-
-  /// Интенсивность фонаря: тёмный асфальт (линейный альбедо ~0.05) требует
-  /// заметного вклада — 150 при затухании 1/d² даёт видимое пятно ~3-4 м.
-  static const double _lampLightIntensity = 150;
-
-  /// Интенсивность фар (освещение дороги перед машиной).
-  static const double _headlightIntensity = 220;
-
-  /// Цвета ночных источников (sRGB-цели → линейное пространство).
-  static final Color _lampLightColor = srgbToLinear(const Color(0xFFFFD9A0));
-  static final Color _headlightColor = srgbToLinear(const Color(0xFFFFF4DC));
-
-  /// Позиции плафонов фонарей (голова на 3.1 м над тротуаром).
-  late final List<Vector3> _lampPositions;
-
-  /// Активные источники света фонарей (мутация списка мира, не дерева).
-  final List<Light> _lampLights = <Light>[];
-
-  /// Активные источники света фар машины игрока.
-  final List<Light> _headlightLights = <Light>[];
-
-  /// Ночной режим с гистерезисом: включается при b < 0.35, выключается
-  /// при b > 0.45 (источники не «щёлкают» на границе сумерек).
-  bool _nightMode = false;
-
-  /// Подпись набора точечных источников (день — квантованная яркость,
-  /// ночь — 100000 + ночной шаг × 10 + флаг «в машине»): пересборка при
-  /// смене подписи или после посадки/высадки.
-  int _pointStep = -99999;
-
-  /// «Нужно пересобрать ночные источники» (посадка/высадка из машины).
-  bool _lightsDirty = true;
-
-  /// Дневные и ночные текстуры фасадов (индекс совпадает с city.buildings).
-  late final List<Texture> _dayTextures;
-  late final List<Texture> _nightTextures;
-
-  /// Ссылки на здания — для подмены текстуры фасада на ночь.
-  late final List<Building> _cityBuildings;
-
-  /// Окна горят (гистерезис: зажигаются при b < 0.25, гаснут при b > 0.45).
-  bool _windowsLit = false;
-
-  /// Система миссий: посылки, доставка, таймер, счёт, здоровье.
-  final MissionSystem mission;
-
-  /// Маркеры трёх посылок на карте.
-  final List<PickupMarker> packageMarkers;
-
-  /// Маркер точки доставки (появляется после сбора всех посылок).
-  final PickupMarker deliveryMarker;
 
   /// Машина, за рулём которой сейчас игрок (null — игрок пешком).
   Car? playerCar;
@@ -238,16 +155,6 @@ class MoscowGame extends FlameGame3D<World3D, FollowCamera3D>
   /// Ближайшая машина для подсветки/посадки (null — никто не рядом).
   Car? _nearCar;
 
-  // --- Состояние для HUD (читается из MissionSystem) ----------------------
-
-  /// Счёт игрока: +100 за посылку, бонус за скорость при доставке.
-  int get score => mission.score;
-
-  /// Оставшееся время в секундах (старт — 3 минуты).
-  double get timeRemaining => mission.timeRemaining;
-
-  /// Здоровье игрока 0..100; падает при наезде машины.
-  double get health => mission.health;
 
   /// Сторона карты в метрах.
   double get mapSide => city.maxX - city.minX;
@@ -255,11 +162,6 @@ class MoscowGame extends FlameGame3D<World3D, FollowCamera3D>
   /// Радиус, в котором машину можно подсветить и в неё сесть, м.
   static const double enterRadius = 6.0;
 
-  /// Радиус подбора посылки за рулём, м (машина длиннее пешехода).
-  static const double _driveCollectRadius = 3.2;
-
-  /// Радиус зоны доставки за рулём, м.
-  static const double _driveDeliverRadius = 3.8;
 
   /// Ведёт ли игрок машину сейчас (нужно HUD для кнопки).
   bool get isDriving => playerCar != null;
@@ -271,16 +173,11 @@ class MoscowGame extends FlameGame3D<World3D, FollowCamera3D>
   FutureOr<void> onLoad() async {
     await super.onLoad();
     // Текстуры фасадов рисуются canvas-ом и грузятся на GPU — это асинхронно,
-    // поэтому генерируются до сборки мира. Для каждого здания — дневная и
-    // ночная (с горящими окнами) версии.
+    // поэтому генерируются до сборки мира.
     final textures = <Texture>[];
-    final nightTextures = <Texture>[];
     for (final spec in city.buildings) {
       textures.add(await buildFacadeTexture(spec));
-      nightTextures.add(await buildFacadeTexture(spec, night: true));
     }
-    _dayTextures = textures;
-    _nightTextures = nightTextures;
     // 3D-модели кузовов машин: OBJ-файлы в assets/models/ (детализированные
     // модели, часть подготовлена скриптом tool/process_traffic_models.py).
     // Загружаются до создания машин.
@@ -321,8 +218,6 @@ class MoscowGame extends FlameGame3D<World3D, FollowCamera3D>
     // по осям — все новые модели видны сразу.
     final parked = <Car>[
       carFor(carModels[0], position: Vector3(8, 0, 2), heading: pi / 2),
-      carFor(carModels[1], position: Vector3(-8, 0, -2), heading: -pi / 2),
-      carFor(carModels[2], position: Vector3(2, 0, 8), heading: 0),
       carFor(carModels[3], position: Vector3(-2, 0, -8), heading: pi),
       carFor(carModels[4], position: Vector3(8, 0, -6), heading: pi / 2),
       carFor(carModels[5], position: Vector3(-8, 0, 6), heading: -pi / 2),
@@ -412,13 +307,9 @@ class MoscowGame extends FlameGame3D<World3D, FollowCamera3D>
       );
     }
 
-    // Здания и уличные объекты. Ссылки на здания нужны для подмены текстуры
-    // фасада на ночь (окна загораются).
-    _cityBuildings = <Building>[];
+    // Здания и уличные объекты.
     for (var i = 0; i < city.buildings.length; i++) {
-      final Building building = Building(city.buildings[i], facade: facadeTextures[i]);
-      _cityBuildings.add(building);
-      components.add(building);
+      components.add(Building(city.buildings[i], facade: facadeTextures[i]));
     }
     for (final prop in city.props) {
       components.add(
@@ -429,16 +320,6 @@ class MoscowGame extends FlameGame3D<World3D, FollowCamera3D>
       );
     }
 
-    // Позиции плафонов фонарей — цели для ночных точечных источников.
-    _lampPositions = <Vector3>[
-      for (final PropSpec prop in city.props)
-        if (prop.kind == PropKind.lamp)
-          Vector3(prop.x, CityMap.sidewalkHeight + 3.1, prop.z),
-    ];
-
-    // Маркеры миссии: посылки видны сразу, доставка — после сбора всех.
-    components.addAll(packageMarkers);
-    components.add(deliveryMarker);
 
     // Игрок и все машины.
     components.add(player);
@@ -500,14 +381,6 @@ class MoscowGame extends FlameGame3D<World3D, FollowCamera3D>
       _fpsElapsed -= 1.0;
     }
 
-    // Миссия: таймер, подбор посылок, доставка, урон от наезда.
-    _updateMission(dt);
-
-    // День/ночь: солнце по дуге, освещение, окна, фонари и фары.
-    if (dayNightEnabled) {
-      dayNight.update(dt);
-    }
-    _updateLighting();
 
     // Звук двигателя: только за рулём; при выходе — тишина.
     final Car? drivenCar = playerCar;
@@ -573,318 +446,6 @@ class MoscowGame extends FlameGame3D<World3D, FollowCamera3D>
     }
   }
 
-  /// Шаг миссии: обратный отсчёт, подбор посылок и доставка, урон от машин.
-  ///
-  /// Подбор/доставка работают и пешком, и за рулём. За рулём проверка идёт
-  /// от позиции машины (позиция игрока при посадке замирает и устаревает),
-  /// а радиус расширен — машине нужно заезжать на тротуар к маркеру.
-  /// Урон получает только пешеход: машина, наехавшая на него, отнимает
-  /// здоровье (с периодом неуязвимости внутри [MissionSystem]).
-  void _updateMission(double dt) {
-    mission.update(dt);
-
-    // Точка проверки: машина, если игрок за рулём, иначе игрок.
-    final Car? driven = playerCar;
-    final double px = driven?.position.x ?? player.position.x;
-    final double pz = driven?.position.z ?? player.position.z;
-
-    switch (mission.phase) {
-      case MissionPhase.collect:
-        mission.tryCollect(
-          px,
-          pz,
-          radius: driven != null ? _driveCollectRadius : MissionSystem.collectRadius,
-        );
-        // Собираемые посылки скрываются сразу.
-        for (var i = 0; i < packageMarkers.length; i++) {
-          packageMarkers[i].setActive(!mission.collected[i]);
-        }
-      case MissionPhase.deliver:
-        deliveryMarker.setActive(true);
-        mission.tryDeliver(
-          px,
-          pz,
-          radius: driven != null ? _driveDeliverRadius : MissionSystem.deliverRadius,
-        );
-      case MissionPhase.won:
-      case MissionPhase.lost:
-        // Миссия завершена — таймер и правила больше не тикают.
-        break;
-    }
-
-    // Урон от наезда: только когда игрок пешком.
-    if (!player.isDriving) {
-      for (final Car car in cars) {
-        mission.handleCarContact(
-          car.position.x,
-          car.position.z,
-          car.speed,
-          player.position.x,
-          player.position.z,
-        );
-      }
-    }
-  }
-
-  /// Освещение кадра: ambient, набор точечных источников (строгий бюджет
-  /// 8 слотов шейдера) и текстуры фасадов (горящие окна).
-  ///
-  /// Бюджет слотов жёсткий: ДЕНЬ — только солнце (1); НОЧЬ — солнце убрано
-  /// из списка, работают 6 фонарей + 2 фары (ровно 8). Раньше в сумерках
-  /// солнце и ночные источники сосуществовали (до 9-10 lights) — запись за
-  /// пределы массива шейдера роняла рендер в чёрный экран.
-  void _updateLighting() {
-    // Выключенный цикл — всегда светлый день.
-    final double b = dayNightEnabled ? dayNight.brightness : 1.0;
-    final (double sx, double sy, double sz) = dayNightEnabled
-        ? dayNight.sunPosition
-        : (25.0, 55.0, 25.0);
-    // Ночной коэффициент: 0 днём, 1 ночью (плавные сумерки).
-    final double night = ((0.4 - b) / 0.4).clamp(0.0, 1.0);
-
-    // Гистерезис ночного режима: источники не «щёлкают» на границе сумерек.
-    if (!_nightMode && b < 0.35) {
-      _nightMode = true;
-      _lightsDirty = true;
-    } else if (_nightMode && b > 0.45) {
-      _nightMode = false;
-      _lightsDirty = true;
-    }
-
-    // Ambient — квантованный шаг (color/intensity источника неизменяемы,
-    // 20 шагов на цикл — переходы незаметны).
-    final int ambStep = (b * 20).round();
-    if (ambStep != _lightStep) {
-      _lightStep = ambStep;
-      _rebuildAmbient(b);
-    }
-
-    // Точечные источники — один набор; подпись определяет, когда его
-    // пересобрать: день — квантованная яркость (интенсивность солнца),
-    // ночь — ночной шаг + нахождение в машине. Плюс явный флаг после
-    // посадки/высадки.
-    final int pointStep = _nightMode
-        ? 100000 + (night * 8).round() * 10 + (playerCar != null ? 1 : 0)
-        : (b * 20).round();
-    if (pointStep != _pointStep || _lightsDirty) {
-      _pointStep = pointStep;
-      _lightsDirty = false;
-      _rebuildPointLights(b, night, sx, sy, sz);
-    }
-
-    // Позиции источников мутабельны — двигаем каждый кадр.
-    if (_nightMode) {
-      _updateNightLightPositions();
-    } else {
-      _sunLight?.position.setValues(sx, sy, sz);
-    }
-
-    _updateFacadeTextures(b);
-  }
-
-  /// Пересобирает ambient под текущую яркость [b].
-  void _rebuildAmbient(double b) {
-    if (_ambientLight != null) {
-      // ignore: invalid_use_of_internal_member
-      world.removeLight(_ambientLight!);
-    }
-    _ambientLight = Light(
-      position: Vector3.zero(),
-      source: AmbientLight(
-        intensity: 0.4 + 3.0 * b,
-        color: Color.lerp(
-          srgbToLinear(const Color(0xFF3A4668)), // ночной тёмно-синий
-          const Color(0xFFFFFFFF), // дневной белый
-          b,
-        )!,
-      ),
-    );
-    // ignore: invalid_use_of_internal_member
-    world.addLight(_ambientLight!);
-  }
-
-  /// Пересобирает весь набор точечных источников: днём — солнце, ночью —
-  /// [_lampLightCount] ближайших фонарей + 2 фары (если игрок за рулём).
-  /// Старые источники удаляются из списка света мира.
-  void _rebuildPointLights(
-    double b,
-    double night,
-    double sx,
-    double sy,
-    double sz,
-  ) {
-    _removeAllPointLights();
-
-    if (!_nightMode) {
-      // День: солнце (смысла нет, когда оно уже не светит).
-      if (b > 0.02) {
-        _sunLight = Light(
-          position: Vector3(sx, sy, sz),
-          source: PointLight(
-            intensity: 8000 * b,
-            color: Color.lerp(
-              srgbToLinear(const Color(0xFF8FA8D8)), // холодная «луна»
-              srgbToLinear(const Color(0xFFFFF4E0)), // тёплое дневное солнце
-              b,
-            )!,
-          ),
-        );
-        // ignore: invalid_use_of_internal_member
-        world.addLight(_sunLight!);
-      }
-      return;
-    }
-
-    // Ночь: фонари — ближайшие к игроку (или к машине за рулём).
-    final Vector3 focus = camera.following;
-    final List<Vector3> lamps = nearestLamps(
-      _lampPositions,
-      focus,
-      _lampLightCount,
-    );
-    for (final Vector3 pos in lamps) {
-      final Light light = Light(
-        position: pos.clone(),
-        source: PointLight(
-          color: _lampLightColor,
-          intensity: _lampLightIntensity * night,
-        ),
-      );
-      _lampLights.add(light);
-      // ignore: invalid_use_of_internal_member
-      world.addLight(light);
-    }
-    // Фары — по одной на каждую сторону, если игрок за рулём.
-    if (playerCar != null) {
-      for (var i = 0; i < 2; i++) {
-        final Light light = Light(
-          position: Vector3.zero(),
-          source: PointLight(
-            color: _headlightColor,
-            intensity: _headlightIntensity * night,
-          ),
-        );
-        _headlightLights.add(light);
-        // ignore: invalid_use_of_internal_member
-        world.addLight(light);
-      }
-    }
-  }
-
-  /// Убирает все точечные источники (солнце, фонари, фары) из мира.
-  void _removeAllPointLights() {
-    if (_sunLight != null) {
-      // ignore: invalid_use_of_internal_member
-      world.removeLight(_sunLight!);
-      _sunLight = null;
-    }
-    for (final Light light in _lampLights) {
-      // ignore: invalid_use_of_internal_member
-      world.removeLight(light);
-    }
-    _lampLights.clear();
-    for (final Light light in _headlightLights) {
-      // ignore: invalid_use_of_internal_member
-      world.removeLight(light);
-    }
-    _headlightLights.clear();
-  }
-
-  /// Позиции ночных источников каждый кадр: фонари — ближайшие к игроку
-  /// (или к машине за рулём), фары — спереди по курсу машины.
-  void _updateNightLightPositions() {
-    if (_lampLights.isNotEmpty) {
-      final Vector3 focus = camera.following;
-      final List<Vector3> lamps = nearestLamps(
-        _lampPositions,
-        focus,
-        _lampLightCount,
-      );
-      for (var i = 0; i < _lampLights.length; i++) {
-        final Vector3 pos = i < lamps.length ? lamps[i] : lamps.last;
-        _lampLights[i].position.setValues(pos.x, pos.y, pos.z);
-      }
-    }
-
-    final Car? car = playerCar;
-    if (car != null) {
-      // Курс машины: forward = (sin h, 0, cos h), right = (cos h, 0, -sin h).
-      final double fx = sin(car.heading);
-      final double fz = cos(car.heading);
-      for (var i = 0; i < _headlightLights.length; i++) {
-        final double side = i == 0 ? -0.55 : 0.55;
-        _headlightLights[i].position.setValues(
-          car.position.x + fx * 2.3 + fz * side,
-          0.55,
-          car.position.z + fz * 2.3 - fx * side,
-        );
-      }
-    }
-  }
-
-  /// Ближайшие к [focus] [count] фонарей (выбор слотов света; Y не важен).
-  static List<Vector3> nearestLamps(
-    List<Vector3> lamps,
-    Vector3 focus,
-    int count,
-  ) {
-    if (lamps.length <= count) {
-      return List<Vector3>.of(lamps);
-    }
-    final List<Vector3> sorted = List<Vector3>.of(lamps)
-      ..sort((Vector3 a, Vector3 b) {
-        final double da =
-            (a.x - focus.x) * (a.x - focus.x) + (a.z - focus.z) * (a.z - focus.z);
-        final double db =
-            (b.x - focus.x) * (b.x - focus.x) + (b.z - focus.z) * (b.z - focus.z);
-        return da.compareTo(db);
-      });
-    return sorted.sublist(0, count);
-  }
-
-  /// Текстуры фасадов: ночью часть окон горит (гистерезис, чтобы не мигать
-  /// на границе сумерек). Подмена albedoTexture — мутация материала, а не
-  /// дерева компонентов: безопасно во время update().
-  void _updateFacadeTextures(double b) {
-    if (_nightTextures.isEmpty) {
-      return;
-    }
-    if (!_windowsLit && b < 0.25) {
-      _windowsLit = true;
-      _applyFacadeTextures(night: true);
-    } else if (_windowsLit && b > 0.45) {
-      _windowsLit = false;
-      _applyFacadeTextures(night: false);
-    }
-  }
-
-  void _applyFacadeTextures({required bool night}) {
-    for (var i = 0; i < _cityBuildings.length; i++) {
-      _cityBuildings[i].bodyMaterial.albedoTexture =
-          night ? _nightTextures[i] : _dayTextures[i];
-    }
-  }
-
-  /// Рестарт миссии после победы/поражения: свежие таймер, счёт и здоровье,
-  /// все маркеры посылок видны, игрок возвращается в центр карты.
-  void restartMission() {
-    mission.reset();
-    for (final PickupMarker marker in packageMarkers) {
-      marker.setActive(true);
-    }
-    deliveryMarker.setActive(false);
-
-    // Игрок выходит из машины (если был) и встаёт в центр карты.
-    playerCar?.stop();
-    playerCar = null;
-    player.isDriving = false;
-    player.setHidden(false);
-    player.position.setValues(0, 0, 0);
-    camera.following = player.position;
-    camera.zoomSpeed = 0;
-    camera.chaseHeading = null;
-  }
-
   /// Гудок клаксона: клавиша H и экранная кнопка HUD.
   void honk() {
     sound.honk();
@@ -942,7 +503,6 @@ class MoscowGame extends FlameGame3D<World3D, FollowCamera3D>
       playerCar = null;
       camera.following = player.position;
       camera.zoomSpeed = 0;
-      _lightsDirty = true; // фары исчезают — пересобрать ночные источники
       return;
     }
 
@@ -957,7 +517,6 @@ class MoscowGame extends FlameGame3D<World3D, FollowCamera3D>
     player.isDriving = true;
     player.setHidden(true);
     camera.following = car.position;
-    _lightsDirty = true; // фары появляются — пересобрать ночные источники
   }
 
   /// Обработка клавиатуры: WASD/стрелки — движение, E — сесть/выйти.

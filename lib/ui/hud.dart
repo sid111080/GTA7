@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 
 import '../game/moscow_game.dart';
 import '../game/systems/input_system.dart';
-import '../game/systems/mission_system.dart';
 import 'minimap.dart';
 
 /// HUD поверх 3D-сцены: верхняя панель (счёт, здоровье, статус миссии,
@@ -61,8 +60,6 @@ class Hud extends StatelessWidget {
           top: 226,
           child: _SettingsButton(game: game),
         ),
-        // Экран победы/поражения поверх всего (пока миссия активна — пустой).
-        _MissionEndOverlay(game: game),
       ],
     );
   }
@@ -99,34 +96,9 @@ class _TopBarState extends State<_TopBar> {
     super.dispose();
   }
 
-  /// Форматирует секунды в «ММ:СС».
-  String _formatTime(double seconds) {
-    final int total = seconds.round();
-    final int minutes = total ~/ 60;
-    final int secs = total % 60;
-    return '${minutes.toString().padLeft(2, '0')}:'
-        '${secs.toString().padLeft(2, '0')}';
-  }
-
-  /// Короткий статус миссии для центральной части панели.
-  (String, Color) _missionStatus(MissionSystem mission) {
-    switch (mission.phase) {
-      case MissionPhase.collect:
-        return ('Посылки: ${mission.collectedCount}/3', Colors.amber);
-      case MissionPhase.deliver:
-        return ('Доставь посылку!', const Color(0xFF4CD964));
-      case MissionPhase.won:
-        return ('Миссия выполнена', const Color(0xFF4CD964));
-      case MissionPhase.lost:
-        return ('Миссия провалена', const Color(0xFFE74C3C));
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     final MoscowGame game = widget.game;
-    final MissionSystem mission = game.mission;
-    final (String statusText, Color statusColor) = _missionStatus(mission);
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
@@ -136,64 +108,7 @@ class _TopBarState extends State<_TopBar> {
       ),
       child: Row(
         children: [
-          // Счёт.
-          const Icon(Icons.monetization_on, color: Colors.amber, size: 26),
-          const SizedBox(width: 8),
-          Text(
-            '${game.score}',
-            style: const TextStyle(
-              color: Colors.white,
-              fontSize: 22,
-              fontWeight: FontWeight.bold,
-            ),
-          ),
-          const SizedBox(width: 24),
-          // Полоса здоровья.
-          const Icon(Icons.favorite, color: Color(0xFFE74C3C), size: 22),
-          const SizedBox(width: 8),
-          SizedBox(
-            width: 120,
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(6),
-              child: LinearProgressIndicator(
-                value: mission.health / 100,
-                minHeight: 12,
-                backgroundColor: Colors.white24,
-                valueColor: AlwaysStoppedAnimation<Color>(
-                  mission.health > 50
-                      ? const Color(0xFF4CD964)
-                      : mission.health > 25
-                      ? Colors.amber
-                      : const Color(0xFFE74C3C),
-                ),
-              ),
-            ),
-          ),
           const Spacer(),
-          // Статус миссии.
-          Text(
-            statusText,
-            style: TextStyle(
-              color: statusColor,
-              fontSize: 18,
-              fontWeight: FontWeight.bold,
-            ),
-          ),
-          const Spacer(),
-          // Таймер.
-          const Icon(Icons.timer, color: Colors.white70, size: 26),
-          const SizedBox(width: 8),
-          Text(
-            _formatTime(game.timeRemaining),
-            style: TextStyle(
-              color: game.timeRemaining < 30
-                  ? const Color(0xFFE74C3C)
-                  : Colors.white,
-              fontSize: 22,
-              fontWeight: FontWeight.bold,
-            ),
-          ),
-          const SizedBox(width: 16),
           // FPS (цель Шага 4 — стабильные 60).
           Text(
             '${game.fps} FPS',
@@ -214,135 +129,6 @@ class _TopBarState extends State<_TopBar> {
 
 /// Экран завершения миссии: результат, итоговый счёт, таблица рекордов
 /// (в памяти) и кнопка рестарта. Пока миссия активна — невидим.
-class _MissionEndOverlay extends StatefulWidget {
-  const _MissionEndOverlay({required this.game});
-
-  final MoscowGame game;
-
-  @override
-  State<_MissionEndOverlay> createState() => _MissionEndOverlayState();
-}
-
-class _MissionEndOverlayState extends State<_MissionEndOverlay> {
-  Timer? _timer;
-
-  @override
-  void initState() {
-    super.initState();
-    _timer = Timer.periodic(const Duration(milliseconds: 200), (_) {
-      if (mounted) {
-        setState(() {});
-      }
-    });
-  }
-
-  @override
-  void dispose() {
-    _timer?.cancel();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final MoscowGame game = widget.game;
-    final MissionPhase phase = game.mission.phase;
-    if (phase != MissionPhase.won && phase != MissionPhase.lost) {
-      return const SizedBox.shrink();
-    }
-    final bool won = phase == MissionPhase.won;
-
-    return Container(
-      color: Colors.black.withValues(alpha: 0.7),
-      alignment: Alignment.center,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 40, vertical: 28),
-        decoration: BoxDecoration(
-          color: const Color(0xFF1E1E28),
-          borderRadius: BorderRadius.circular(20),
-          border: Border.all(
-            color: won ? const Color(0xFF4CD964) : const Color(0xFFE74C3C),
-            width: 2,
-          ),
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              won ? Icons.emoji_events : Icons.cancel,
-              size: 56,
-              color: won ? const Color(0xFF4CD964) : const Color(0xFFE74C3C),
-            ),
-            const SizedBox(height: 12),
-            Text(
-              won ? 'Миссия выполнена!' : 'Миссия провалена',
-              style: const TextStyle(
-                color: Colors.white,
-                fontSize: 28,
-                fontWeight: FontWeight.bold,
-              ),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              'Счёт: ${game.score}',
-              style: const TextStyle(
-                color: Colors.amber,
-                fontSize: 22,
-                fontWeight: FontWeight.bold,
-              ),
-            ),
-            const SizedBox(height: 16),
-            // Таблица рекордов (в памяти, лучшие 5).
-            const Text(
-              'Рекорды',
-              style: TextStyle(
-                color: Colors.white70,
-                fontSize: 16,
-                fontWeight: FontWeight.bold,
-              ),
-            ),
-            const SizedBox(height: 6),
-            for (int i = 0; i < MissionSystem.highScores.length; i++)
-              Text(
-                '${i + 1}. ${MissionSystem.highScores[i]}',
-                style: TextStyle(
-                  color: MissionSystem.highScores[i] == game.score
-                      ? Colors.amber
-                      : Colors.white70,
-                  fontSize: 16,
-                ),
-              ),
-            const SizedBox(height: 20),
-            GestureDetector(
-              onTap: game.restartMission,
-              child: Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 32,
-                  vertical: 14,
-                ),
-                decoration: BoxDecoration(
-                  color: const Color(0xFF2E7D32),
-                  borderRadius: BorderRadius.circular(14),
-                ),
-                child: const Text(
-                  'Играть заново',
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 20,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-/// Экранный виртуальный джойстик: пишет нормированный вектор движения в
-/// [InputSystem]. Управляется перетаскиванием; при отпускании возвращается в
-/// центр и сбрасывает ввод.
 class _Joystick extends StatefulWidget {
   const _Joystick({required this.input});
 
@@ -583,12 +369,6 @@ class _SettingsButton extends StatelessWidget {
                         game.sound.engineOff();
                       }
                     }),
-                  ),
-                  _SwitchRow(
-                    label: 'День/ночь',
-                    value: game.dayNightEnabled,
-                    onChanged: (bool v) =>
-                        setState(() => game.dayNightEnabled = v),
                   ),
                   _SwitchRow(
                     label: 'Мини-карта',
