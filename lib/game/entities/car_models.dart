@@ -25,6 +25,7 @@ class CarModelSpec {
     required this.objFile,
     required this.wheelPositions,
     required this.shadowSize,
+    this.ownWheels = false,
   });
 
   final String name;
@@ -37,6 +38,10 @@ class CarModelSpec {
 
   /// Габариты плиты тени под машиной.
   final Vector3 shadowSize;
+
+  /// Кузов-модель уже содержит собственные колёса — игровые цилиндры
+  /// и колпаки не добавляются (колёса такой модели не вращаются).
+  final bool ownWheels;
 }
 
 /// ГАЗ М-20 «Победа» (1946–1958): 4665×1695×1640 мм, фастбэк с плавным
@@ -51,12 +56,14 @@ final CarModelSpec pobeda = CarModelSpec(
 
 /// ЗАЗ-966 «Запорожец» (1964–1969): 3730×1535×1370 мм, низкий «Corvair»
 /// с тупым носом, зубчатой решёткой, «серпом»-воздухозаборником в борту
-/// за задней дверью. Нежно-голубой.
+/// за задней дверью. Детализированная модель из `assets/models/zaz/`
+/// (реальные габариты в метрах, морда в +Z, собственные колёса).
 final CarModelSpec zaz966 = CarModelSpec(
   name: 'ЗАЗ-966 «Запорожец»',
-  objFile: 'zaz966.obj',
-  wheelPositions: _wheels(0.75, 1.1, 0.33),
-  shadowSize: Vector3(1.7, 0.02, 3.8),
+  objFile: 'zaz/zaz966_car.obj',
+  wheelPositions: const <Vector3>[],
+  shadowSize: Vector3(1.7, 0.02, 3.9),
+  ownWheels: true,
 );
 
 /// ГАЗ-21 «Волга» (1956–1970): 4830×1800×1620 мм, парадный трёхобъёмный

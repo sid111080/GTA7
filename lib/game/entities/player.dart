@@ -184,6 +184,15 @@ class Player extends Component3D {
   /// Радиус коллизии игрока (для упрощения считаем его кругом в плоскости XZ).
   static const double radius = 0.35;
 
+  /// Направление, куда смотрит модель (угол вокруг Y, радианы): «морда» =
+  /// (sin facing, cos facing). Камера от третьего лица встаёт позади по нему.
+  double facing = 0;
+
+  /// Угол камеры для пересчёта ввода: «вверх» (W / джойстик вверх) должен
+  /// уводить вдаль от камеры. Выставляется игрой каждый кадр; когда null —
+  /// ввод не пересчитывается (камера зафиксирована, например в тестах).
+  double? cameraHeading;
+
   /// Скрыт ли визуал (игрок в машине).
   bool _hidden = false;
 
@@ -224,8 +233,22 @@ class Player extends Component3D {
       return;
     }
 
-    final double dx = input.moveX;
-    final double dz = input.moveZ;
+    double dx = input.moveX;
+    double dz = input.moveZ;
+
+    // Камера позади спины: пересчитываем ввод в мировые координаты, чтобы
+    // «вверх» (W / джойстик вверх) всегда уводило вдаль от камеры.
+    // Экранно-право = (-cos h, sin h), вдаль от камеры = (sin h, cos h).
+    final double? h = cameraHeading;
+    if (h != null) {
+      final double c = cos(h);
+      final double s = sin(h);
+      final double wx = -c * dx - s * dz;
+      final double wz = s * dx - c * dz;
+      dx = wx;
+      dz = wz;
+    }
+
     final bool moving = dx != 0 || dz != 0;
 
     // Анимация шага: амплитуда нарастает при движении и спадает в покое.
@@ -252,7 +275,9 @@ class Player extends Component3D {
     }
 
     // Разворачиваем модель в сторону движения (локальная «морда» — +Z).
-    rotation.setAxisAngle(Vector3(0, 1, 0), atan2(dx, dz));
+    // Facing запоминается: камера от третьего лица встаёт позади по нему.
+    facing = atan2(dx, dz);
+    rotation.setAxisAngle(Vector3(0, 1, 0), facing);
 
     _moveWithCollisions(vx, vz, dt);
   }

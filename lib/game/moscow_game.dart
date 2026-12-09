@@ -84,6 +84,10 @@ class MoscowGame extends FlameGame3D<World3D, FollowCamera3D>
       isDelivery: true,
     )..setActive(false);
 
+    // Камера от третьего лица получает карту города, чтобы отъезжать от
+    // зданий, когда персонаж у стены.
+    final camera = FollowCamera3D(following: player.position)..city = city;
+
     return MoscowGame._(
       city: city,
       input: input,
@@ -92,7 +96,7 @@ class MoscowGame extends FlameGame3D<World3D, FollowCamera3D>
       packageMarkers: packageMarkers,
       deliveryMarker: deliveryMarker,
       world: World3D(),
-      camera: FollowCamera3D(following: player.position),
+      camera: camera,
     );
   }
 
@@ -508,9 +512,10 @@ class MoscowGame extends FlameGame3D<World3D, FollowCamera3D>
       car.step(dt, city, cars);
     }
 
-    // Камера: за рулём — догоняющая (встаёт позади машины по её курсу, поэтому
-    // «вперёд/вверх» всегда уходит вдаль от камеры, а не в неё), пешком —
-    // фиксированная сверху-под-углом.
+    // Камера от третьего лица: и за рулём, и пешком встаёт позади по курсу
+    // (машины / игрока), поэтому «вперёд/вверх» всегда уходит вдаль от
+    // камеры, а не в неё. Пешком управление пересчитывается относительно
+    // камеры в [Player.update].
     if (driven != null) {
       camera.following = driven.position;
       camera.zoomSpeed = driven.speed;
@@ -518,7 +523,12 @@ class MoscowGame extends FlameGame3D<World3D, FollowCamera3D>
     } else {
       camera.following = player.position;
       camera.zoomSpeed = 0;
-      camera.chaseHeading = null;
+      // Камера от третьего лица: встаёт позади спины по направлению игрока.
+      // Ввод пересчитывается относительно фактического (сглаженного) курса
+      // камеры — иначе во время раскачивания управление было бы относительно
+      // направления, которое ещё не попало в кадр.
+      camera.chaseHeading = player.facing;
+      player.cameraHeading = camera.currentHeading ?? player.facing;
       _updateNearCar();
     }
 

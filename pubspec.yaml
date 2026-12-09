@@ -63,6 +63,9 @@ flutter:
   # 3D-модели машин (генерируются скриптом tool/gen_car_models.dart).
   assets:
     - assets/models/
+    # Детализированная модель ЗАЗ-966 (реальные габариты, свои колёса).
+    - assets/models/zaz/zaz966_car.obj
+    - assets/models/zaz/zaz966_car.mtl
     # Процедурные звуки (генерируются скриптом tool/gen_sounds.dart).
     - assets/sounds/
 

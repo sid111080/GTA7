@@ -71,10 +71,16 @@ class Car extends Component3D {
     Vector3? position,
     double heading = 0,
   }) {
-    // Колёса: общий меш, разные позиции.
+    // Колёса: общий меш, разные позиции. У моделей с [CarModelSpec.ownWheels]
+    // колёса уже есть в самой модели — игровые не добавляются.
     final wheels = <MeshComponent>[
-      for (final Vector3 wp in model.wheelPositions)
-        MeshComponent(mesh: _wheelMesh, position: wp, rotation: _wheelOrient),
+      if (!model.ownWheels)
+        for (final Vector3 wp in model.wheelPositions)
+          MeshComponent(
+            mesh: _wheelMesh,
+            position: wp,
+            rotation: _wheelOrient,
+          ),
     ];
 
     final visuals = <Component3D>[
@@ -82,12 +88,13 @@ class Car extends Component3D {
       ModelComponent(model: bodyModel),
       ...wheels,
       // Колпаки: хромированные диски на наружной грани каждого колеса.
-      for (final Vector3 wp in model.wheelPositions)
-        MeshComponent(
-          mesh: _hubcapMesh,
-          position: Vector3(wp.x + (wp.x > 0 ? 0.13 : -0.13), wp.y, wp.z),
-          rotation: _wheelOrient,
-        ),
+      if (!model.ownWheels)
+        for (final Vector3 wp in model.wheelPositions)
+          MeshComponent(
+            mesh: _hubcapMesh,
+            position: Vector3(wp.x + (wp.x > 0 ? 0.13 : -0.13), wp.y, wp.z),
+            rotation: _wheelOrient,
+          ),
       // Тень-плита под машиной.
       MeshComponent(
         mesh: CuboidMesh(size: model.shadowSize, material: _carShadowMaterial),
