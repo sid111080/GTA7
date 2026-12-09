@@ -261,3 +261,6 @@ ModelComponent из загруженной модели, колёса/колпа
 Сделали ночной режим<br>
 <img src="night.png" alt="Preview" width="90%"><br>
 
+Сделали нормальный 3-Dbr>
+<img src="GTA7_002.png" alt="Preview" width="90%"><br>
+

@@ -196,7 +196,13 @@
       "Bash(m2 *)",
       "Bash(i3 *)",
       "Bash(m2, *)",
-      "Bash(ascii_top)"
+      "Bash(ascii_top)",
+      "Bash(bins *)",
+      "Bash(b *)",
+      "Bash(prof *)",
+      "Bash(mx *)",
+      "Bash(prof.append)",
+      "Bash(cols, *)"
     ]
   },
   "$version": 4
