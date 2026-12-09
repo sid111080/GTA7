@@ -1,6 +1,8 @@
 import 'package:flame/flame.dart';
 import 'package:flame_3d/parser.dart';
+import 'package:flame_3d/resources.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:moscow_gta/game/world/character_model.dart';
 
 /// Число различных `usemtl` в OBJ — по одному на материал. Загрузчик
 /// (loadCharacterModel) назначает текстуры Surface'ам по индексу, поэтому
@@ -15,6 +17,34 @@ Future<int> materialCount(String name) async {
     }
   }
   return mats.length;
+}
+
+/// Границы геометрии части (по всем её Surface).
+({double minX, double maxX, double minY, double maxY}) boundsOf(
+  CharacterPart part,
+) {
+  var minX = double.infinity;
+  var maxX = double.negativeInfinity;
+  var minY = double.infinity;
+  var maxY = double.negativeInfinity;
+  for (final surface in part.mesh.surfaces) {
+    final pos = surface.positions;
+    for (var i = 0; i < pos.length; i += 3) {
+      if (pos[i] < minX) {
+        minX = pos[i];
+      }
+      if (pos[i] > maxX) {
+        maxX = pos[i];
+      }
+      if (pos[i + 1] < minY) {
+        minY = pos[i + 1];
+      }
+      if (pos[i + 1] > maxY) {
+        maxY = pos[i + 1];
+      }
+    }
+  }
+  return (minX: minX, maxX: maxX, minY: minY, maxY: maxY);
 }
 
 void main() {
@@ -40,6 +70,73 @@ void main() {
     final mats = await materialCount('man');
     expect(mats, 1);
     expect(mesh.surfaceCount, mats);
+  });
+
+  test('EVA режется на части: тело, руки, ноги — без потерь геометрии', () async {
+    final parts = await parseCharacterParts('eva');
+    expect(
+      parts.map((p) => p.name).toList(),
+      ['body', 'arm_l', 'arm_r', 'leg_l', 'leg_r'],
+    );
+
+    // Треугольников ровно столько же, сколько в целом меше — разбиение
+    // ничего не потеряло и ничего не продублировало.
+    final whole = await ModelParser.obj.parseMesh('characters/eva.obj');
+    int triCount(Mesh mesh) =>
+        mesh.surfaces.fold<int>(0, (s, e) => s + e.indexCount);
+    expect(
+      parts.fold<int>(0, (s, p) => s + triCount(p.mesh)),
+      triCount(whole),
+    );
+
+    // Набор позиций вершин совпадает с целым мешем — разбиение не перепутало
+    // индексы (дедупликация у нас по (v, t), поэтому сравниваем множества).
+    Set<String> posSet(Iterable<Mesh> meshes) {
+      final out = <String>{};
+      for (final mesh in meshes) {
+        for (final surface in mesh.surfaces) {
+          final pos = surface.positions;
+          for (var i = 0; i < pos.length; i += 3) {
+            out.add(
+              '${pos[i].toStringAsFixed(5)},'
+              '${pos[i + 1].toStringAsFixed(5)},'
+              '${pos[i + 2].toStringAsFixed(5)}',
+            );
+          }
+        }
+      }
+      return out;
+    }
+
+    expect(posSet(parts.map((p) => p.mesh)), posSet([whole]));
+
+    // Руки — строго на своих сторонах (модель смотрит в −Z, x не инвертирован).
+    final armL = parts.firstWhere((p) => p.name == 'arm_l');
+    final armR = parts.firstWhere((p) => p.name == 'arm_r');
+    expect(boundsOf(armL).maxX, lessThan(0));
+    expect(boundsOf(armR).minX, greaterThan(0));
+
+    // Ноги — целиком ниже линии бёдер (y < 1.05), туловище содержит голову.
+    for (final name in ['leg_l', 'leg_r']) {
+      expect(boundsOf(parts.firstWhere((p) => p.name == name)).maxY,
+          lessThan(1.05), reason: name);
+    }
+    expect(boundsOf(parts.first).maxY, greaterThan(1.5));
+
+    // Pivot'ы: плечи на уровне верха рукава, бёдра — у верха штанин.
+    expect(armL.pivot.y, closeTo(1.40, 0.01));
+    expect(armL.pivot.x, lessThan(0));
+    expect(armR.pivot.x, greaterThan(0));
+    for (final name in ['leg_l', 'leg_r']) {
+      expect(parts.firstWhere((p) => p.name == name).pivot.y,
+          closeTo(0.98, 0.01), reason: name);
+    }
+  });
+
+  test('MAN без разбиения: одна часть body', () async {
+    final parts = await parseCharacterParts('man');
+    expect(parts.length, 1);
+    expect(parts.single.name, 'body');
   });
 
   test('UV MAN в диапазоне [0, 1] — обработка не вывела их за пределы', () async {

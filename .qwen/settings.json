@@ -400,7 +400,22 @@
       "Bash(— *)",
       "Bash(кисти?)",
       "Bash(extreme *)",
-      "Bash(f'y∈[{min(ys):.2f},{max(ys):.2f}] avg={sum(ys)/len(ys):.2f}')"
+      "Bash(f'y∈[{min(ys):.2f},{max(ys):.2f}] avg={sum(ys)/len(ys):.2f}')",
+      "Bash(line.append)",
+      "Bash(ascii_art)",
+      "Bash(mat_of_v *)",
+      "Bash(set)",
+      "Bash(adj *)",
+      "Bash(a,b=vs[i],vs[)",
+      "Bash(%len)",
+      "Bash(comp.add)",
+      "Bash(stack.append)",
+      "Bash(comps.append)",
+      "Bash('mat_7')",
+      "Bash('mat_10')",
+      "Bash('mat_4')",
+      "Bash(vset.update)",
+      "Bash(stack.extend)"
     ]
   },
   "$version": 4

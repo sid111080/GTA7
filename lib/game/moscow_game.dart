@@ -288,10 +288,11 @@ class MoscowGame extends FlameGame3D<World3D, FollowCamera3D>
       bodyModels[spec.name] = await ModelParser.parse('models/${spec.objFile}');
     }
     _createCars(bodyModels);
-    // Модели персонажей: Eva — главному герою, Man — пешеходам. Загружаются
-    // до сборки мира (пешеходы получают меш Man в конструкторе).
-    final evaModel = await loadCharacterModel('eva');
-    player.setModel(evaModel);
+    // Модели персонажей: Eva — главному герою (разбита на части: туловище,
+    // руки, ноги — для анимации ходьбы), Man — пешеходам (целиком).
+    // Загружаются до сборки мира (пешеходы получают меш Man в конструкторе).
+    final evaParts = await loadCharacterParts('eva');
+    player.setModel(evaParts);
     final manModel = await loadCharacterModel('man');
     _buildWorld(textures, manModel);
     // Звук грузится последним и не роняет игру при отсутствии аудио.
@@ -447,7 +448,7 @@ class MoscowGame extends FlameGame3D<World3D, FollowCamera3D>
       position: Vector3.zero(),
       source: AmbientLight(
         color: const Color(0xFFFFFFFF),
-        intensity: 1.2,
+        intensity: 3.4,
       ),
     );
     _sunLight = Light(
@@ -456,7 +457,7 @@ class MoscowGame extends FlameGame3D<World3D, FollowCamera3D>
         // Цвета источников света тоже в линейном пространстве (белый
         // не конвертируется: 1^2.2 = 1).
         color: srgbToLinear(const Color(0xFFFFF4E0)),
-        intensity: 900,
+        intensity: 8000,
       ),
     );
     // addLight/removeLight помечены @internal во flame_3d, но публичного
@@ -674,7 +675,7 @@ class MoscowGame extends FlameGame3D<World3D, FollowCamera3D>
     _ambientLight = Light(
       position: Vector3.zero(),
       source: AmbientLight(
-        intensity: 0.4 + 0.8 * b,
+        intensity: 0.4 + 3.0 * b,
         color: Color.lerp(
           srgbToLinear(const Color(0xFF3A4668)), // ночной тёмно-синий
           const Color(0xFFFFFFFF), // дневной белый
@@ -704,7 +705,7 @@ class MoscowGame extends FlameGame3D<World3D, FollowCamera3D>
         _sunLight = Light(
           position: Vector3(sx, sy, sz),
           source: PointLight(
-            intensity: 900 * b,
+            intensity: 8000 * b,
             color: Color.lerp(
               srgbToLinear(const Color(0xFF8FA8D8)), // холодная «луна»
               srgbToLinear(const Color(0xFFFFF4E0)), // тёплое дневное солнце

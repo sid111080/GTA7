@@ -6,6 +6,7 @@ import 'package:flame_3d/resources.dart';
 import 'package:flutter/material.dart' show Color;
 
 import '../systems/input_system.dart';
+import '../world/character_model.dart';
 import '../world/city_map.dart';
 import '../world/facade.dart' show srgbToLinear;
 
@@ -69,10 +70,14 @@ final CylinderMesh _shadowMesh = CylinderMesh(
 /// Ось X — вокруг неё качаются руки и ноги при ходьбе.
 final Vector3 _xAxis = Vector3(1, 0, 0);
 
+/// Ось Y — вокруг неё модель разворачивается на 180° (см. [Player.setModel]).
+final Vector3 _yAxis = Vector3(0, 1, 0);
+
 /// Простой контейнер-pivot для конечности. Вращение pivot'а вокруг X
 /// «замахивает» закреплённую внутри меш-конечность вокруг плеча/бедра.
+/// Используется и как контейнер всей загруженной модели (с rotation).
 class _LimbPivot extends Component3D {
-  _LimbPivot({super.position, super.children});
+  _LimbPivot({super.position, super.rotation, super.children});
 }
 
 /// Игрок — пешеход в виде человеческой фигуры (голова, туловище, руки, ноги).
@@ -182,10 +187,17 @@ class Player extends Component3D {
   /// Тень под ногами — остаётся и с загруженной моделью.
   late final Component3D _shadow;
 
-  /// Загруженная модель (Eva), заменившая примитивную фигуру. null до
-  /// [setModel] (вызывается из onLoad игры; в тестах Player остаётся с
+  /// Контейнер загруженной модели (Eva), заменивший примитивную фигуру. null
+  /// до [setModel] (вызывается из onLoad игры; в тестах Player остаётся с
   /// примитивами — headless-сборка без GPU не ломается).
-  Component3D? _meshBody;
+  Component3D? _modelRoot;
+
+  /// Pivot'ы конечностей загруженной модели — качаются при ходьбе
+  /// ([_applyWalkPose]).
+  Component3D? _modelArmL;
+  Component3D? _modelArmR;
+  Component3D? _modelLegL;
+  Component3D? _modelLegR;
 
   final Component3D leftArm;
   final Component3D rightArm;
@@ -217,11 +229,12 @@ class Player extends Component3D {
   double _walkPhase = 0; // фаза покачивания
   double _walkAmount = 0; // амплитуда 0..1 (нарастает при ходьбе)
 
-  /// Заменяет примитивную фигуру загруженной моделью ([Mesh] из
-  /// loadCharacterModel). Вызывается из onLoad игры. Тень остаётся; анимация
-  /// шага переключается на покачивание (у модели нет рига).
-  void setModel(Mesh mesh) {
-    if (_meshBody != null) {
+  /// Заменяет примитивную фигуру разбитой моделью EVA ([CharacterPart] из
+  /// loadCharacterParts): туловище, руки и ноги — отдельные меши в pivot'ах,
+  /// поэтому при ходьбе качаются именно конечности. Вызывается из onLoad
+  /// игры. Тень остаётся.
+  void setModel(List<CharacterPart> parts) {
+    if (_modelRoot != null) {
       return;
     }
     for (final part in _visuals) {
@@ -229,13 +242,45 @@ class Player extends Component3D {
         part.removeFromParent();
       }
     }
-    final body = MeshComponent(mesh: mesh);
-    _meshBody = body;
+    // В своём пространстве модель смотрит в −Z (признак лиц EVA: глаза и нос
+    // на z≈−0.1; см. process_character_models.py). Контейнер разворачивает
+    // её на 180°, чтобы «морда» совпала с локальным +Z (направлением
+    // движения) — камера позади показывает спину, а не лицо.
+    final root = _LimbPivot(rotation: Quaternion.axisAngle(_yAxis, pi));
+    _modelRoot = root;
+    for (final part in parts) {
+      final body = MeshComponent(
+        mesh: part.mesh,
+        position: Vector3(
+          -part.pivot.x,
+          -part.pivot.y,
+          -part.pivot.z,
+        ),
+      );
+      Component3D pivot;
+      switch (part.name) {
+        case 'arm_l':
+          pivot = _LimbPivot(position: part.pivot, children: [body]);
+          _modelArmL = pivot;
+        case 'arm_r':
+          pivot = _LimbPivot(position: part.pivot, children: [body]);
+          _modelArmR = pivot;
+        case 'leg_l':
+          pivot = _LimbPivot(position: part.pivot, children: [body]);
+          _modelLegL = pivot;
+        case 'leg_r':
+          pivot = _LimbPivot(position: part.pivot, children: [body]);
+          _modelLegR = pivot;
+        default:
+          pivot = body; // туловище — без pivot'а.
+      }
+      root.add(pivot);
+    }
     _visuals
       ..clear()
       ..add(_shadow)
-      ..add(body);
-    add(body);
+      ..add(root);
+    add(root);
     _walkAmount = 0;
     _walkPhase = 0;
   }
@@ -319,16 +364,21 @@ class Player extends Component3D {
     _moveWithCollisions(vx, vz, dt);
   }
 
-  /// Поза ходьбы: у примитивной фигуры руки и ноги покачиваются в противофазе
-  /// вокруг оси X; у загруженной модели (без рига) — лёгкий вертикальный
-  /// подскок всего тела.
+  /// Поза ходьбы: руки и ноги покачиваются в противофазе вокруг оси X — и у
+  /// примитивной фигуры, и у разбитой модели (pivot'ы конечностей). У модели
+  /// есть ещё лёгкий вертикальный подскок всего тела (контейнер модели; тень
+  /// на земле не участвует).
   void _applyWalkPose() {
-    final body = _meshBody;
-    if (body != null) {
-      body.position.y = sin(_walkPhase).abs() * 0.035 * _walkAmount;
+    final double swing = sin(_walkPhase) * 0.55 * _walkAmount;
+    final root = _modelRoot;
+    if (root != null) {
+      root.position.y = sin(_walkPhase).abs() * 0.02 * _walkAmount;
+      _modelArmL!.rotation.setAxisAngle(_xAxis, swing);
+      _modelArmR!.rotation.setAxisAngle(_xAxis, -swing);
+      _modelLegL!.rotation.setAxisAngle(_xAxis, -swing);
+      _modelLegR!.rotation.setAxisAngle(_xAxis, swing);
       return;
     }
-    final double swing = sin(_walkPhase) * 0.55 * _walkAmount;
     leftArm.rotation.setAxisAngle(_xAxis, swing);
     rightArm.rotation.setAxisAngle(_xAxis, -swing);
     leftLeg.rotation.setAxisAngle(_xAxis, -swing);
