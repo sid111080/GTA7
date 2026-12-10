@@ -1,4 +1,13 @@
 newmtl 3c646759-4600-44e6-9399-246b50868c66
 Kd 0.0254 0.145 0.1975
+newmtl tire_black
+Kd 0.02 0.02 0.02
+newmtl taillight_red
+Kd 0.7765 0 0
+newmtl chrome_part
+Kd 0.83 0.83 0.83
+newmtl headlight_white
+Kd 1 1 1
+Ke 0.3 0.3 0.3
 newmtl e68dfab0-0fb3-4884-9a1a-60ce62c89ae1
 Kd 0.017 0.0303 0.0478

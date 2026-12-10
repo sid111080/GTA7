@@ -26,10 +26,6 @@ final SpatialMaterial _wheelMaterial = SpatialMaterial(
   roughness: 0.9,
 );
 
-final UnlitMaterial _carShadowMaterial = UnlitMaterial(
-  albedoColor: const Color(0xFF020202), // тёмная тень (#0A0A0A на экране)
-);
-
 final CylinderMesh _wheelMesh = CylinderMesh(
   radius: 0.35,
   height: 0.25,
@@ -95,11 +91,7 @@ class Car extends Component3D {
             position: Vector3(wp.x + (wp.x > 0 ? 0.13 : -0.13), wp.y, wp.z),
             rotation: _wheelOrient,
           ),
-      // Тень-плита под машиной.
-      MeshComponent(
-        mesh: CuboidMesh(size: model.shadowSize, material: _carShadowMaterial),
-        position: Vector3(0, 0.02, 0),
-      ),
+      // Тени-плиты под машинами убраны по просьбе игрока: смотрелось плохо.
     ];
 
     return Car._(

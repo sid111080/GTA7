@@ -340,8 +340,9 @@ CATALOG = [
     # смотрит на (-x,-z)); доворот на 141.8° ставит морду в +Z.
     ('police', 'Dodge polarao 1969 police car', 'model.obj', 'model.mtl',
      {'yaw_deg': 141.8}),
-    # Mustang: arbitrary-единицы источника (длина 35.4); 0.136 ≈ 4.81 м в метрах.
-    ('mustang', 'Ford Mustang ', 'model.obj', 'model.mtl', {'scale': 0.136}),
+    # Mustang исключён: источник — сцена с распахнутыми дверями/антеннами и
+    # interior-узлами, кузов «кривой»; вместо него процедурная модель по
+    # фото-референсу (tool/gen_car_models.dart, fileName 'mustang').
 ]
 
 if __name__ == '__main__':

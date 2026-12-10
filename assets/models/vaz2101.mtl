@@ -12,3 +12,5 @@ newmtl dark
 Kd 0.02 0.02 0.028
 newmtl amber
 Kd 0.813 0.373 0.041
+newmtl white
+Kd 0.85 0.85 0.85

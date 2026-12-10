@@ -133,10 +133,24 @@ void main() {
     }
   });
 
-  test('MAN без разбиения: одна часть body', () async {
+  test('MAN разбит на части для танцевального клипа', () async {
+    // Раньше man шёл одним мешем body; теперь (клип «Hip Hop Dancing» из
+    // assets/Man/man_animation.glb) модель режется на pivot'ы конечностей.
     final parts = await parseCharacterParts('man');
-    expect(parts.length, 1);
-    expect(parts.single.name, 'body');
+    final names = parts.map((p) => p.name).toSet();
+    expect(
+      names,
+      containsAll(<String>['body', 'arm_l', 'arm_r', 'leg_l', 'leg_r']),
+    );
+    // Пивоты ног man — у верха ноги (y≈0.93), руки — у плеча (y≈1.40).
+    for (final name in <String>['leg_l', 'leg_r']) {
+      expect(parts.firstWhere((p) => p.name == name).pivot.y,
+          closeTo(0.93, 0.01), reason: name);
+    }
+    for (final name in <String>['arm_l', 'arm_r']) {
+      expect(parts.firstWhere((p) => p.name == name).pivot.y,
+          closeTo(1.40, 0.01), reason: name);
+    }
   });
 
   test('UV MAN в диапазоне [0, 1] — обработка не вывела их за пределы', () async {

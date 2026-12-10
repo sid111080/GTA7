@@ -4,6 +4,7 @@ import 'dart:ui' as ui;
 
 import 'package:flame/flame.dart';
 import 'package:flame_3d/game.dart';
+import 'package:flame_3d/model.dart';
 import 'package:flame_3d/parser.dart';
 import 'package:flame_3d/resources.dart';
 import 'package:flutter/material.dart' show Color;
@@ -97,9 +98,72 @@ Future<Mesh> loadCharacterModel(String name) async {
   return mesh;
 }
 
-/// Загружает JPEG-текстуру, переводит пиксели sRGB -> linear и отдаёт
-/// [ImageTexture]. Изображение НЕ переворачивается (ориентацию зашивает UV).
-Future<Texture> _loadTexture(String path) async {
+/// Загружает OBJ-модель машины С текстурами из одноимённого .mtl (map_Kd).
+///
+/// ObjParser flame_3d текстуры не грузит (только newmtl/Kd), поэтому
+/// albedoTexture назначаются вручную поверх Surface'ов — в порядке первых
+/// вхождений usemtl (та же семантика, что у [loadCharacterModel]).
+/// [objFile] — полный путь в assets, например
+/// `models/Dodge polarao 1969 police car/police_textured.obj`; текстуры
+/// ищутся в каталоге рядом с OBJ.
+Future<Model> loadTexturedCarModel(String objFile) async {
+  final slash = objFile.lastIndexOf('/');
+  final dir = objFile.substring(0, slash + 1);
+  final base = objFile.substring(slash + 1);
+  final objName = base.substring(0, base.length - 4); // без '.obj'
+
+  final mtlText = await Flame.assets.readFile('$dir$objName.mtl');
+  final matTex = <String, String>{};
+  String? curMat;
+  for (final line in mtlText.split('\n')) {
+    if (line.startsWith('newmtl ')) {
+      curMat = line.substring('newmtl '.length).trim();
+    } else if (line.startsWith('map_Kd ') && curMat != null) {
+      matTex[curMat] = line.substring('map_Kd '.length).trim();
+    }
+  }
+
+  final objText = await Flame.assets.readFile(objFile);
+  final matOrder = <String>[];
+  for (final line in objText.split('\n')) {
+    if (line.startsWith('usemtl ')) {
+      final m = line.substring('usemtl '.length).trim();
+      if (!matOrder.contains(m)) {
+        matOrder.add(m);
+      }
+    }
+  }
+
+  final mesh = await ModelParser.obj.parseMesh(objFile);
+  final surfaces = mesh.surfaces.toList();
+  if (surfaces.length != matOrder.length) {
+    // Нестыковка — оставляем материалы парсера (Kd-цвета), игру не роняем.
+    return Model.simple(mesh: mesh);
+  }
+  for (var i = 0; i < surfaces.length; i++) {
+    final tex = matTex[matOrder[i]];
+    if (tex == null) {
+      continue; // материал без map_Kd — Kd-цвет (например, белый кузов).
+    }
+    final material = surfaces[i].material;
+    if (material is SpatialMaterial) {
+      material.albedoTexture = await _loadTexture('$dir$tex');
+      material.albedoColor = const Color(0xFFFFFFFF);
+      material.metallic = 0.0;
+      material.roughness = 0.55; // кузовной лак — чуть глянцевее.
+    }
+  }
+  return Model.simple(mesh: mesh);
+}
+
+/// Загружает JPEG/PNG-текстуру и отдаёт [ImageTexture].
+///
+/// [srgbToLinear]: при `true` пиксели переводятся sRGB -> linear (путь
+/// пешеходов Man — проверен игроком, выглядит ярко). При `false` байты
+/// уходят как есть — так рендерится EVA: её текстуры заметно светлее,
+/// а перевод в linear делает их тусклыми (игрок жаловался на тёмную EVA
+/// при ярком мужчине-пешеходе).
+Future<Texture> _loadTexture(String path, {bool srgbToLinear = true}) async {
   final data = await Flame.assets.readBinaryFile(path);
   final codec = await ui.instantiateImageCodec(data);
   final frame = await codec.getNextFrame();
@@ -112,8 +176,12 @@ Future<Texture> _loadTexture(String path) async {
     byteData.lengthInBytes,
   );
   final out = Uint8List(width * height * 4);
-  for (var i = 0; i < out.length; i++) {
-    out[i] = _srgbToLinearLut[src[i]];
+  if (srgbToLinear) {
+    for (var i = 0; i < out.length; i++) {
+      out[i] = _srgbToLinearLut[src[i]];
+    }
+  } else {
+    out.setRange(0, out.length, src);
   }
   image.dispose();
   return ImageTexture(
@@ -153,9 +221,25 @@ class CharacterPart {
 /// возвращается только `body`).
 const List<String> _partOrder = ['body', 'arm_l', 'arm_r', 'leg_l', 'leg_r'];
 
-/// Pivot'ы конечностей в пространстве модели EVA (рост 1.75 м): плечо — у
-/// верха рукава (y≈1.40), бедро — у верхнего края штанин (y≈0.98).
-Vector3 _pivotFor(String name) {
+/// Pivot'ы конечностей в пространстве модели (рост 1.75 м): плечо — у
+/// верха рукава, бедро — у верха ног. У EVA: y≈1.40 / y≈0.98; у man
+/// (солдат): плечо x≈±0.21 (верх рукава начинается с x=0.20), бедро
+/// y≈0.93 (верх ноги), x≈±0.11.
+Vector3 _pivotFor(String name, {String model = 'eva'}) {
+  if (model == 'man' || model == 'man2') {
+    switch (name) {
+      case 'arm_l':
+        return Vector3(-0.18, 1.40, 0);
+      case 'arm_r':
+        return Vector3(0.18, 1.40, 0);
+      case 'leg_l':
+        return Vector3(-0.11, 0.93, 0);
+      case 'leg_r':
+        return Vector3(0.11, 0.93, 0);
+      default:
+        return Vector3.zero();
+    }
+  }
   switch (name) {
     case 'arm_l':
       return Vector3(-0.17, 1.40, 0);
@@ -177,7 +261,21 @@ Vector3 _pivotFor(String name) {
 /// (Tex_0651) — брюки. Компоненты далеко от средней линии тела становятся
 /// конечностями; остальное (нагрудная и поясная части тех же материалов)
 /// остаётся туловищем. У моделей без этих материалов (man) всё уходит в body.
-String _classifyComponent(String mat, double cx, double cy) {
+String _classifyComponent(
+  String mat,
+  double cx,
+  double cy, {
+  String model = 'eva',
+}) {
+  if (model == 'man' || model == 'man2') {
+    // У man один материал: руки — компоненты далеко от средней линии выше
+    // пояса (плечо x∈[0.20,0.56], предплечье x∈[0.50,0.68]); ноги режутся
+    // погранями ниже пояса (см. _parseCharacter), всё остальное — тело.
+    if (cx.abs() > 0.15 && cy > 0.95) {
+      return cx < 0 ? 'arm_l' : 'arm_r';
+    }
+    return 'body';
+  }
   if (mat.startsWith('mat_7-') && cx.abs() > 0.05) {
     return cx < 0 ? 'arm_l' : 'arm_r';
   }
@@ -236,13 +334,23 @@ Future<List<CharacterPart>> parseCharacterParts(String name) async =>
 /// Загружает модель [name], разбитую на части, с текстурами на материалах.
 Future<List<CharacterPart>> loadCharacterParts(String name) async {
   final parsed = await _parseCharacter(name);
+  // ignore: avoid_print
+  print('[dbg] $name parts=${parsed.parts.map((p) => p.name).toList()} '
+      'mats=${parsed.materials.keys.toList()} tex=${parsed.matTex}');
   for (final entry in parsed.materials.entries) {
     final tex = parsed.matTex[entry.key];
     if (tex == null) {
+      // ignore: avoid_print
+      print('[dbg] $name ${entry.key} NO TEX');
       continue; // материал без текстуры — остаётся Kd-цвет.
     }
+    // ignore: avoid_print
+    print('[dbg] $name ${entry.key} -> $tex');
+    final tex0 = await _loadTexture('characters/$tex');
+    // ignore: avoid_print
+    print('[dbg] $name tex $tex loaded ${tex0.width}x${tex0.height}');
     entry.value
-      ..albedoTexture = await _loadTexture('characters/$tex')
+      ..albedoTexture = tex0
       ..albedoColor = const Color(0xFFFFFFFF) // цвет даёт текстура.
       ..metallic = 0.0
       ..roughness = 0.85;
@@ -343,11 +451,34 @@ Future<_ParsedCharacter> _parseCharacter(String name) async {
         cx += positions[v].x;
         cy += positions[v].y;
       }
-      partOfComp[root] =
-          _classifyComponent(mat, cx / vs.length, cy / vs.length);
+      partOfComp[root] = _classifyComponent(
+        mat,
+        cx / vs.length,
+        cy / vs.length,
+        model: name,
+      );
     });
     for (final tri in faces) {
-      final part = partOfComp[uf.find(tri.v0)]!;
+      var part = partOfComp[uf.find(tri.v0)]!;
+      if (name == 'man' || name == 'man2') {
+        // Ноги man — ОДИН связный компонент (сшиты через таз): грани ниже
+        // пояса режутся по знаку X центроида. Вершины шва дублируются в
+        // мешах частей (дедупликация по (v,t) внутри части), поэтому каждая
+        // нога двигается независимо; средняя полоска остаётся телом (таз).
+        final cx =
+            (positions[tri.v0].x +
+                positions[tri.v1].x +
+                positions[tri.v2].x) /
+            3;
+        final cy =
+            (positions[tri.v0].y +
+                positions[tri.v1].y +
+                positions[tri.v2].y) /
+            3;
+        part = cy < 0.94
+            ? (cx.abs() > 0.02 ? (cx < 0 ? 'leg_l' : 'leg_r') : 'body')
+            : part;
+      }
       (partFaces.putIfAbsent(part, () => {})[mat] ??= []).add(tri);
     }
   }
@@ -401,7 +532,11 @@ Future<_ParsedCharacter> _parseCharacter(String name) async {
       );
     });
     parts.add(
-      CharacterPart(name: partName, mesh: mesh, pivot: _pivotFor(partName)),
+      CharacterPart(
+        name: partName,
+        mesh: mesh,
+        pivot: _pivotFor(partName, model: name),
+      ),
     );
   }
   return _ParsedCharacter(parts, materials, matTex);

@@ -66,7 +66,8 @@ class MoscowGame extends FlameGame3D<World3D, FollowCamera3D>
   /// конструктору — это обходит проблему зависимостей между объектами.
   /// Машины создаются позже, в [onLoad], после загрузки их 3D-моделей.
   factory MoscowGame() {
-    final city = CityMap.generate();
+    // Район в 4 раза больше прежнего: 8×8 кварталов (сторона 214 м вместо 110 м).
+    final city = CityMap.generate(gridBlocks: 8);
     final input = InputSystem();
     final player = Player(input: input, city: city);
 
@@ -110,6 +111,9 @@ class MoscowGame extends FlameGame3D<World3D, FollowCamera3D>
 
   /// Пешеходы-NPC, обходящие тротуары кварталов и разбегающиеся от машин.
   late final List<Pedestrian> pedestrians;
+
+  /// Счётчик сбитых пешеходов (HUD). Сбитый пешеход остаётся лежать навсегда.
+  int pedestriansHit = 0;
 
   /// Мир собран: машины и пешеходы созданы, сцена в мире. HUD-виджеты,
   /// опрашивающие состояние таймером (мини-карта), используют этот флаг,
@@ -183,7 +187,11 @@ class MoscowGame extends FlameGame3D<World3D, FollowCamera3D>
     // Загружаются до создания машин.
     final bodyModels = <String, Model>{};
     for (final spec in carModels) {
-      bodyModels[spec.name] = await ModelParser.parse('models/${spec.objFile}');
+      // Textured-модели (полиция) грузятся с текстурами из .mtl —
+      // ObjParser flame_3d map_Kd не грузит.
+      bodyModels[spec.name] = spec.textured
+          ? await loadTexturedCarModel('models/${spec.objFile}')
+          : await ModelParser.parse('models/${spec.objFile}');
     }
     _createCars(bodyModels);
     // Модели персонажей: Eva — главному герою (разбита на части: туловище,
@@ -194,8 +202,13 @@ class MoscowGame extends FlameGame3D<World3D, FollowCamera3D>
     // жёстких pivot'ов туловища/рук/ног вместо процедурного покачивания.
     final evaRunClip = await EvaRunClip.load();
     player.setModel(evaParts, runClip: evaRunClip);
-    final manModel = await loadCharacterModel('man');
-    _buildWorld(textures, manModel);
+    final manParts = await loadCharacterParts('man2');
+    // Танцевальный клип пешеходов — из assets/Man/man_animation.glb
+    // (tool/extract_man_dance.py), тот же формат, что у клипа EVA.
+    final manDance = await EvaRunClip.loadFrom(
+      'assets/data/man2_running.json',
+    );
+    _buildWorld(textures, manParts, manDance);
     // Звук грузится последним и не роняет игру при отсутствии аудио.
     await sound.load();
     worldReady = true;
@@ -211,64 +224,87 @@ class MoscowGame extends FlameGame3D<World3D, FollowCamera3D>
           heading: heading,
         );
 
-    // Паркованные машины на центровых улицах (x=0 / z=0) — их не касается
-    // трафик, поэтому они не мешают движению. На них можно сесть. По машине
-    // на каждую из четырёх сторон: ЗАЗ-966, спецмашина, бензовоз и «Жигули»
-    // рядом со стартом, а Police, ВАЗ-2101, кабриолет и Mustang чуть дальше
-    // по осям — все новые модели видны сразу.
+    // Парковка на стартовой позиции (центровые улицы x=0 / z=0): прежние
+    // четыре машины плюс Mercedes-Benz 540K (бывший «Кабрио»), Dodge Polara
+    // уже в списке (carModels[3]), Nissan Skyline ER34 и чёрный Mustang —
+    // по требованию игрока они стоят у старта, а не ездят в трафике.
     final parked = <Car>[
-      carFor(carModels[0], position: Vector3(8, 0, 2), heading: pi / 2),
-      carFor(carModels[3], position: Vector3(-2, 0, -8), heading: pi),
-      carFor(carModels[4], position: Vector3(8, 0, -6), heading: pi / 2),
-      carFor(carModels[5], position: Vector3(-8, 0, 6), heading: -pi / 2),
-      carFor(carModels[8], position: Vector3(6, 0, 8), heading: 0),
-      carFor(carModels[10], position: Vector3(-6, 0, -8), heading: pi),
+      carFor(carModels[2], position: Vector3(-2, 0, -8), heading: pi),
+      // Dodge Polara police: прежнее место (8, -6) упиралось в здание
+      // (коллизия 8.9..18.0, -19.9..-7.2) — кузов заезжал в стену дома,
+      // сесть в машину было нельзя. Перенесена на свободный центральный проспект
+      // (x∈[-3,3]) — точка (2, -10) проверена по collisionBoxes: CLEAR.
+      carFor(carModels[3], position: Vector3(2, 0, -10), heading: 0),
+      // УАЗ (вместо снятого по требованию игрока ВАЗ-2101) — в стартовой
+      // зоне на прежнем месте (2, -16).
+      carFor(carModels[4], position: Vector3(2, 0, -16), heading: 0),
+      // ZIL аварийной службы: около стартовой точки (по требованию игрока),
+      // кроме трафика он стоит здесь же.
+      carFor(carModels[0], position: Vector3(-2, 0, -16), heading: pi),
+      // Минивэн Alphard убран из игры по требованию игрока.
+      // Москвич и Mustang — прежние места.
+      carFor(carModels[6], position: Vector3(2, 0, 10), heading: 0), // Москвич
+      carFor(carModels[7], position: Vector3(-2, 0, 18), heading: pi), // Mustang
     ];
 
-    // Трафик: 11 машин на четырёх кольцевых маршрутах (по 2–3 на кольцо, в
-    // разных его точках, чтобы не сталкиваться на старте). Модели чередуем
-    // для разнообразия — все 11 доступных кузовов встречаются в трафике.
+    // Трафик: 4 машины (индексы 0,1,2,5: ZIL аварийной службы, бензовоз,
+    // Жигули, пожарная — Alphard убран) на кольцевых маршрутах, в разных
+    // точках, чтобы не сталкиваться на старте.
     final trafficCars = <Car>[
-      for (var i = 0; i < carModels.length; i++)
-        carFor(carModels[i % carModels.length]),
+      carFor(carModels[0]),
+      carFor(carModels[1]),
+      carFor(carModels[2]),
+      carFor(carModels[5]),
     ];
     traffic = TrafficSystem(cars: trafficCars);
     traffic.placeCar(trafficCars[0], 0, 0);
     traffic.placeCar(trafficCars[1], 0, 4);
     traffic.placeCar(trafficCars[2], 1, 2);
     traffic.placeCar(trafficCars[3], 1, 6);
-    traffic.placeCar(trafficCars[4], 2, 0);
-    traffic.placeCar(trafficCars[5], 2, 4);
-    traffic.placeCar(trafficCars[6], 3, 2);
-    // Ring 3 wp4 = (26,52): wp6 кольца 3 совпадает с wp6 кольца 1 (-52,52) —
-    // ставить там вторую машину нельзя (наложение на старте → затор).
-    traffic.placeCar(trafficCars[7], 3, 4);
-    // Третья машина на кольцах 0–2 — в середине противоположной стороны,
-    // подальше от стартовых точек (кольца имеют по 8 waypoint'ов);
-    // на кольцо 3 третья машина не ставится (см. комментарий выше).
-    traffic.placeCar(trafficCars[8], 0, 4);
-    traffic.placeCar(trafficCars[9], 1, 4);
-    traffic.placeCar(trafficCars[10], 2, 4);
 
     cars = <Car>[...parked, ...trafficCars];
   }
 
   /// Собирает статичную геометрию города, игрока, машины и освещение в мире.
-  /// [manModel] — общая модель Man для пешеходов (null — примитивы).
-  void _buildWorld(List<Texture> facadeTextures, Mesh? manModel) {
+  /// [manParts]/[manDance] — разбитая модель Man2 и клип «Running»
+  /// для пешеходов (null parts — пешеходы из примитивов).
+  void _buildWorld(
+    List<Texture> facadeTextures,
+    List<CharacterPart>? manParts,
+    EvaRunClip? manDance,
+  ) {
     final components = <Component3D>[];
     final side = mapSide;
 
-    // Земля-асфальт: плита с небольшим запасом, чтобы край карты не был виден.
+    // Земля-асфальт: плита с большим запасом — за краем района начинается
+    // лес, и «чёрной бездны» за границей карты больше нет.
     components.add(
       MeshComponent(
         mesh: CuboidMesh(
-          size: Vector3(side + 40, 0.5, side + 40),
+          size: Vector3(side + 120, 0.5, side + 120),
           material: groundMaterial,
         ),
         position: Vector3(0, -0.25, 0),
       ),
     );
+
+    // Лес по границе района: плотное кольцо деревьев вокруг застройки —
+    // вместо пустой чёрной бездны за краем карты.
+    final forestRng = Random(1234);
+    for (double r = side / 2 + 5; r <= side / 2 + 30; r += 5.5) {
+      final int perSide = (r * 2 / 4.6).floor();
+      for (var i = 0; i < perSide; i++) {
+        if (forestRng.nextDouble() < 0.22) continue; // редкие просеки
+        final double u =
+            -r + (2 * r) * (i + forestRng.nextDouble() * 0.8) / perSide;
+        final double jx = (forestRng.nextDouble() - 0.5) * 3;
+        final double jz = (forestRng.nextDouble() - 0.5) * 3;
+        components.add(Tree(u + jx, -r + jz));
+        components.add(Tree(u + jx, r + jz));
+        components.add(Tree(-r + jz, u + jx));
+        components.add(Tree(r + jz, u + jx));
+      }
+    }
 
     // Тротуары: приподнятые площадки под каждым кварталом (один общий меш).
     final platformMesh = CuboidMesh(
@@ -325,13 +361,24 @@ class MoscowGame extends FlameGame3D<World3D, FollowCamera3D>
     components.add(player);
     components.addAll(cars);
 
-    // Пешеходы-NPC: обходят кольца тротуаров кварталов, разбегаются от машин.
-    // Все используют общую модель Man (один меш на 16 пешеходов).
+    // Пешеходы-NPC: обходят кольца тротуаров кварталов, разбегаются от машин,
+    // бегут «Running» (клип из man2.glb). У каждого своя
+    // фаза танца, чтобы не синхронизироваться. Район в 4 раза больше —
+    // пешеходов тоже больше (48 вместо 16).
     final pedRng = Random(42);
     pedestrians = <Pedestrian>[
-      for (var i = 0; i < 16; i++)
-        Pedestrian.random(city: city, cars: cars, rng: pedRng, model: manModel),
+      for (var i = 0; i < 48; i++)
+        Pedestrian.random(
+          city: city,
+          cars: cars,
+          rng: pedRng,
+          parts: manParts,
+          clip: manDance,
+        ),
     ];
+    for (final ped in pedestrians) {
+      ped.onHit = () => pedestriansHit++;
+    }
     components.addAll(pedestrians);
 
     world.addAll(components);

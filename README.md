@@ -268,4 +268,8 @@ ModelComponent из загруженной модели, колёса/колпа
 <img src="GTA7_004.png" alt="Preview" width="30%">
 <img src="GTA7_005.png" alt="Preview" width="30%"><br>
 
+Научились натягивать тектуры на модели<br>
+img src="GTA_7_gars.png" alt="Preview" width="90%">
+
+
 

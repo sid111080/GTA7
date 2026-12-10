@@ -22,7 +22,7 @@ void main() {
 
   group('TrafficSystem (headless)', () {
     test('все машины трафика уезжают со старта за 30 секунд', () {
-      final CityMap city = CityMap.generate();
+      final CityMap city = CityMap.generate(gridBlocks: 8);
       final List<Car> cars = <Car>[
         for (var i = 0; i < 8; i++) dummyCar(i),
       ];
@@ -60,7 +60,7 @@ void main() {
     });
 
     test('машины не выезжают за границы карты и не втыкаются в здания', () {
-      final CityMap city = CityMap.generate();
+      final CityMap city = CityMap.generate(gridBlocks: 8);
       final List<Car> cars = <Car>[
         for (var i = 0; i < 8; i++) dummyCar(i),
       ];

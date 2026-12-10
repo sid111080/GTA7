@@ -1,0 +1,12 @@
+newmtl body_green
+Kd 0.16 0.22 0.08
+newmtl bumper_black
+Kd 0.03 0.03 0.03
+newmtl rim_black
+Kd 0.03 0.03 0.03
+newmtl glass_smoky
+Kd 0.02 0.02 0.02
+newmtl interior
+Kd 0.16 0.13 0.10
+newmtl tire_black
+Kd 0.02 0.02 0.02

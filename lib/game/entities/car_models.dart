@@ -21,6 +21,7 @@ class CarModelSpec {
     required this.wheelPositions,
     required this.shadowSize,
     this.ownWheels = false,
+    this.textured = false,
   });
 
   final String name;
@@ -37,25 +38,20 @@ class CarModelSpec {
   /// Кузов-модель уже содержит собственные колёса — игровые цилиндры
   /// и колпаки не добавляются (колёса такой модели не вращаются).
   final bool ownWheels;
+
+  /// Модель загружается с текстурами из .mtl (map_Kd): ObjParser flame_3d
+  /// текстуры не грузит, поэтому кузов идёт через [loadTexturedCarModel]
+  /// (albedoTexture поверх Surface'ов в порядке usemtl).
+  final bool textured;
 }
 
-/// ЗАЗ-966 «Запорожец» (1964–1969): 3730×1535×1370 мм, низкий «Corvair»
-/// с тупым носом, зубчатой решёткой, «серпом»-воздухозаборником в борту
-/// за задней дверью. Детализированная модель из `assets/models/zaz/`
-/// (реальные габариты в метрах, морда в +Z, собственные колёса).
-final CarModelSpec zaz966 = CarModelSpec(
-  name: 'ЗАЗ-966 «Запорожец»',
-  objFile: 'zaz/zaz966_car.obj',
-  wheelPositions: const <Vector3>[],
-  shadowSize: Vector3(1.7, 0.02, 3.9),
-  ownWheels: true,
-);
-
-/// Военная спецмашина экстренных служб: 9.0×3.5×3.9 м, оливковая, высокая
-/// кубовидная надстройка. Детализированная модель из
-/// `assets/models/traffic/` (морда в +Z, собственные колёса).
+/// ZIL аварийной службы: модель `assets/models/ZIL_emergency/` с текстурами,
+/// запечёнными в цвета граней скриптом tool/bake_zil_textures.py (палитра
+/// per-текстура 256 цветов, Kd в линейном пространстве) — traffic/emergency.obj.
+/// Textured-пайплайн flame не используется: в игре он давал чёрный кузов
+/// (проверено на ZIL и ранее на полиции).
 final CarModelSpec emergencyVehicle = CarModelSpec(
-  name: 'Военная спецмашина',
+  name: 'ZIL аварийной службы',
   objFile: 'traffic/emergency.obj',
   wheelPositions: const <Vector3>[],
   shadowSize: Vector3(2.8, 0.02, 9.0),
@@ -83,30 +79,35 @@ final CarModelSpec vaz = CarModelSpec(
   ownWheels: true,
 );
 
-/// Dodge Polara 1969 — американский седан police-исполнения.
+/// Dodge Polara 1969 — американский седан police-исполнения. Каталогная
+/// модель С ТЕКСТУРАМИ из `assets/models/Dodge polarao 1969 police car/`:
+/// кузов белый, бамперы/решётка серые, мигалка красно-синяя, стёкла серые,
+/// шины чёрные, колпаки серые (по игроку). Файл police_textured.obj —
+/// нормализованная копия model.obj: в источнике модель повёрнута вокруг Y
+/// (~-142°) и опущена по Y; аффинное отображение в координаты game-space
+/// (x±0.82, y 0..1.28, z±2.07 — как traffic/police.obj) выведено регрессией
+/// по соответствующим вершинам (совпадение y точное, x/z — поворот).
+/// Текстуры PNG запечены в цвета граней скриптом tool/bake_police_textures.py
+/// (палитра 192, Kd в линейном пространстве) — textured-пайплайн flame не
+/// используется (в игре он давал чёрный кузов).
 final CarModelSpec police = CarModelSpec(
-  name: 'Полицейский седан',
-  objFile: 'traffic/police.obj',
+  name: 'Dodge Polara 1969',
+  objFile: 'Dodge polarao 1969 police car/police_baked.obj',
   wheelPositions: const <Vector3>[],
   shadowSize: Vector3(1.9, 0.02, 5.2),
   ownWheels: true,
 );
 
-/// ВАЗ-2101 «Копейка» — седан 4.0×1.6×1.4 м.
-final CarModelSpec vaz2101 = CarModelSpec(
-  name: 'ВАЗ-2101 «Копейка»',
-  objFile: 'traffic/vaz2101.obj',
+/// УАЗ — внедорожник 4.0×1.7×2.0 м. Каталог-модель из
+/// assets/models/UAZ/UAZ.obj; текстуры (uaz_body/glass_smoky/uaz_int/
+/// uaz_tire) запечены в цвета граней скриптом tool/bake_uaz_textures.py
+/// (палитра 192, Kd в линейном пространстве) — traffic/uaz_baked.obj,
+/// textured-пайплайн flame не используется.
+final CarModelSpec uaz = CarModelSpec(
+  name: 'УАЗ',
+  objFile: 'traffic/uaz_baked.obj',
   wheelPositions: const <Vector3>[],
-  shadowSize: Vector3(1.7, 0.02, 4.0),
-  ownWheels: true,
-);
-
-/// Toyota Alphard — минивэн 4.8×1.8×1.9 м.
-final CarModelSpec alphard = CarModelSpec(
-  name: 'Минивэн',
-  objFile: 'traffic/alphard.obj',
-  wheelPositions: const <Vector3>[],
-  shadowSize: Vector3(1.9, 0.02, 4.8),
+  shadowSize: Vector3(1.8, 0.02, 4.1),
   ownWheels: true,
 );
 
@@ -119,28 +120,31 @@ final CarModelSpec firetruck = CarModelSpec(
   ownWheels: true,
 );
 
-/// Кабриолет ретро-кузов.
-final CarModelSpec kabrio = CarModelSpec(
-  name: 'Кабрио',
-  objFile: 'traffic/kabrio.obj',
+/// Москвич — седан ~4.0×1.6×1.5 м. Каталог-модель из
+/// assets/models/Moscvish/moscvish.obj, нормализованная скриптом
+/// tool/process_moskvitch.py (морда +Z, длина 4.0 м, собственные колёса).
+/// Текстура Tex_2.jpg запечена в цвета граней скриптом
+/// tool/bake_moskvitch_texture.py (палитра 128 цветов, Kd в линейном
+/// пространстве) — вид как на референсе assets/models/Moscvish/
+/// moscvish.jpg: красный кузов, зелёное стекло, хром-обвес, белые фары,
+/// серебристые диски; textured-пайплайн flame не используется.
+final CarModelSpec moskvitch = CarModelSpec(
+  name: 'Москвич',
+  objFile: 'traffic/moskvitch.obj',
   wheelPositions: const <Vector3>[],
-  shadowSize: Vector3(1.8, 0.02, 4.4),
+  shadowSize: Vector3(1.7, 0.02, 4.1),
   ownWheels: true,
 );
 
-/// Nissan Skyline ER34 — японский седан.
-final CarModelSpec skyline = CarModelSpec(
-  name: 'Nissan Skyline',
-  objFile: 'traffic/skyline.obj',
-  wheelPositions: const <Vector3>[],
-  shadowSize: Vector3(1.8, 0.02, 4.6),
-  ownWheels: true,
-);
-
-/// Ford Mustang — американскийmuscle-кузов.
+/// Ford Mustang GT fastback (1969): 4813×1870×1340 мм — каталожная модель
+/// из `assets/models/Ford Mustang /model.obj`, нормализованная скриптом
+/// tool/process_mustang.py (децимация 722k -> 79k граней, игровые
+/// координаты). Цвета как в источнике, без текстур («без скинов»): кузов
+/// чёрный, бамперы/решётка/диски хромированные, фары белые, задние фонари
+/// красные, шины чёрные. Собственные колёса в геометрии.
 final CarModelSpec mustang = CarModelSpec(
   name: 'Ford Mustang',
-  objFile: 'traffic/mustang.obj',
+  objFile: 'traffic/mustang2.obj',
   wheelPositions: const <Vector3>[],
   shadowSize: Vector3(1.9, 0.02, 4.8),
   ownWheels: true,
@@ -148,16 +152,13 @@ final CarModelSpec mustang = CarModelSpec(
 
 /// Все доступные модели машин.
 final List<CarModelSpec> carModels = <CarModelSpec>[
-  zaz966,
   emergencyVehicle,
   tankerTruck,
   vaz,
   police,
-  vaz2101,
-  alphard,
+  uaz,
   firetruck,
-  kabrio,
-  skyline,
+  moskvitch,
   mustang,
 ];
 // ГАЗ-21 «Волга» пока отсутствует: исходник в assets/models/VOLGA — два

@@ -109,6 +109,17 @@ class _TopBarState extends State<_TopBar> {
       child: Row(
         children: [
           const Spacer(),
+          // Счётчик сбитых пешеходов (сбитый не встаёт — счёт растёт).
+          if (game.worldReady) ...[
+            Text(
+              'Сбито пешеходов: ${game.pedestriansHit}',
+              style: const TextStyle(
+                color: Color(0xFFE74C3C),
+                fontSize: 14,
+              ),
+            ),
+            const SizedBox(width: 14),
+          ],
           // FPS (цель Шага 4 — стабильные 60).
           Text(
             '${game.fps} FPS',

@@ -65,8 +65,6 @@ flutter:
   assets:
     - assets/models/
     # Детализированная модель ЗАЗ-966 (реальные габариты, свои колёса).
-    - assets/models/zaz/zaz966_car.obj
-    - assets/models/zaz/zaz966_car.mtl
     # Обработанные модели трафика. Каталог-объявление не включает
     # подкаталоги, поэтому файлы перечислены явно.
     - assets/models/traffic/emergency.obj
@@ -77,18 +75,21 @@ flutter:
     - assets/models/traffic/vaz.mtl
     - assets/models/traffic/police.obj
     - assets/models/traffic/police.mtl
-    - assets/models/traffic/vaz2101.obj
-    - assets/models/traffic/vaz2101.mtl
-    - assets/models/traffic/alphard.obj
-    - assets/models/traffic/alphard.mtl
+    - assets/models/traffic/uaz_baked.obj
+    - assets/models/traffic/uaz_baked.mtl
     - assets/models/traffic/firetruck.obj
     - assets/models/traffic/firetruck.mtl
-    - assets/models/traffic/kabrio.obj
-    - assets/models/traffic/kabrio.mtl
-    - assets/models/traffic/skyline.obj
-    - assets/models/traffic/skyline.mtl
-    - assets/models/traffic/mustang.obj
-    - assets/models/traffic/mustang.mtl
+    # Москвич — каталожная модель с текстурой кузова (tool/process_moskvitch.py).
+    - assets/models/traffic/moskvitch.obj
+    - assets/models/traffic/moskvitch.mtl
+    # Ford Mustang — каталожная модель, нормализованная и декацимированная
+    # tool/process_mustang.py (цвета из MTL без текстур).
+    - assets/models/traffic/mustang2.obj
+    - assets/models/traffic/mustang2.mtl
+    # Police-седан Dodge Polara 1969: текстуры запечены в цвета граней
+    # (tool/bake_police_textures.py), PNG-текстуры в бандле не нужны.
+    - assets/models/Dodge polarao 1969 police car/police_baked.obj
+    - assets/models/Dodge polarao 1969 police car/police_baked.mtl
     # Модели персонажей (Eva — игрок, Man — пешеходы), подготовлены скриптом
     # tool/process_character_models.py: OBJ+MTL+текстуры в одном каталоге.
     - assets/characters/

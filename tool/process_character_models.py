@@ -179,3 +179,5 @@ if __name__ == '__main__':
             flip_v=True)
     process('man', os.path.join(ROOT, 'assets', 'Man'),
             '7C10ZTOCDFGRSEP823Q3UN8YY.obj', '7C10ZTOCDFGRSEP823Q3UN8YY.mtl')
+    process('man2', os.path.join(ROOT, 'assets', 'man2'),
+            'man2.obj', '3PZWQQYWL37FWN5I0TJ6LMWBH.mtl')

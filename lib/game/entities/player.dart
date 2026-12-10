@@ -35,11 +35,6 @@ final SpatialMaterial _pantsMaterial = SpatialMaterial(
   roughness: 0.9,
 );
 
-/// «Детская» тень: плоский тёмный диск под ногами (замена настоящим теням).
-final UnlitMaterial _shadowMaterial = UnlitMaterial(
-  albedoColor: srgbToLinear(const Color(0xFF1E1E1E)),
-);
-
 final SphereMesh _headMesh = SphereMesh(
   radius: 0.15,
   segments: 12,
@@ -61,18 +56,18 @@ final CuboidMesh _legMesh = CuboidMesh(
   material: _pantsMaterial,
 );
 
-final CylinderMesh _shadowMesh = CylinderMesh(
-  radius: 0.35,
-  height: 0.02,
-  segments: 18,
-  material: _shadowMaterial,
-);
-
 /// Ось X — вокруг неё качаются руки и ноги при ходьбе.
 final Vector3 _xAxis = Vector3(1, 0, 0);
 
 /// Ось Y — вокруг неё модель разворачивается на 180° (см. [Player.setModel]).
 final Vector3 _yAxis = Vector3(0, 1, 0);
+final Vector3 _zAxis = Vector3(0, 0, 1);
+
+// Поза EVA (по просьбе игрока): руки и ноги ближе к телу, размах/шаг короче.
+const double _armSwingK = 0.55; // размах рук ×0.55
+const double _legSwingK = 0.50; // шаг ног ×0.5 (на 50% короче)
+const double _armAdduct = 0.18; // прижим рук к телу, рад (усилен по просьбе)
+const double _legAdduct = 0.09; // ноги ближе друг к другу, рад (усилен)
 
 /// Простой контейнер-pivot для конечности. Вращение pivot'а вокруг X
 /// «замахивает» закреплённую внутри меш-конечность вокруг плеча/бедра.
@@ -131,11 +126,7 @@ class Player extends Component3D {
       ],
     );
 
-    final shadow = MeshComponent(
-      mesh: _shadowMesh,
-      position: Vector3(0, 0.02, 0),
-    );
-
+    // Тень-диск под EVA убрана по просьбе игрока.
     final visuals = <Component3D>[
       head,
       torso,
@@ -143,7 +134,6 @@ class Player extends Component3D {
       rightArm,
       leftLeg,
       rightLeg,
-      shadow,
     ];
 
     return Player._(
@@ -151,7 +141,6 @@ class Player extends Component3D {
       city: city,
       startPosition: startPosition,
       visuals: visuals,
-      shadow: shadow,
       leftArm: leftArm,
       rightArm: rightArm,
       leftLeg: leftLeg,
@@ -164,17 +153,12 @@ class Player extends Component3D {
     required this.city,
     Vector3? startPosition,
     required List<Component3D> visuals,
-    required Component3D shadow,
     required this.leftArm,
     required this.rightArm,
     required this.leftLeg,
     required this.rightLeg,
   }) : _visuals = visuals,
-       super(position: startPosition ?? Vector3.zero(), children: visuals) {
-    // Приватное именованное поле нельзя инициализировать формалом this._shadow
-    // — присваиваем в теле конструктора (тот же паттерн, что у _t у Pedestrian).
-    _shadow = shadow;
-  }
+       super(position: startPosition ?? Vector3.zero(), children: visuals);
 
   /// Источник вектора движения (джойстик + клавиатура).
   final InputSystem input;
@@ -186,7 +170,6 @@ class Player extends Component3D {
   final List<Component3D> _visuals;
 
   /// Тень под ногами — остаётся и с загруженной моделью.
-  late final Component3D _shadow;
 
   /// Контейнер загруженной модели (Eva), заменивший примитивную фигуру. null
   /// до [setModel] (вызывается из onLoad игры; в тестах Player остаётся с
@@ -246,9 +229,7 @@ class Player extends Component3D {
     }
     _runClip = runClip;
     for (final part in _visuals) {
-      if (!identical(part, _shadow)) {
-        part.removeFromParent();
-      }
+      part.removeFromParent();
     }
     // В своём пространстве модель смотрит в −Z (признак лиц EVA: глаза и нос
     // на z≈−0.1; см. process_character_models.py). Контейнер разворачивает
@@ -289,7 +270,6 @@ class Player extends Component3D {
     }
     _visuals
       ..clear()
-      ..add(_shadow)
       ..add(root);
     add(root);
     _walkAmount = 0;
@@ -352,7 +332,10 @@ class Player extends Component3D {
       // Каденс вдвое выше, чем длина шага: при той же скорости шаг
       // короче вдвое (раньше ноги размашисто «перешагивали» пол-метра).
       _walkPhase += dt * 18;
-      _runTime += dt * 2;
+      // Каденс GLB-клипа привязан к скорости: EVA идёт 1.6 м/с (шаг), а не
+      // бежит — клип «Running» на x2 дёргался беговым аллюром на медленных
+      // ногах. x1.1 — спокойный русистый аллюр под walking-скорость.
+      _runTime += dt * 1.1;
     } else {
       _walkAmount = max(0.0, _walkAmount - dt * 5);
     }
@@ -386,6 +369,14 @@ class Player extends Component3D {
   /// на земле не участвует).
   void _applyWalkPose() {
     final double swing = sin(_walkPhase) * 0.55 * _walkAmount;
+
+    // Поза pivot'а: прижим к телу вокруг Z + замаг вокруг X.
+    void pose(Component3D pivot, double adduct, double swingAngle) {
+      final Quaternion q =
+          Quaternion.axisAngle(_zAxis, adduct) *
+          Quaternion.axisAngle(_xAxis, swingAngle);
+      pivot.rotation.setValues(q.x, q.y, q.z, q.w);
+    }
     final root = _modelRoot;
     final EvaRunClip? clip = _runClip;
     if (root != null && clip != null && _walkAmount > 0) {
@@ -394,20 +385,22 @@ class Player extends Component3D {
       // [_walkAmount] плавно включает и выключает клип.
       final double t = _runTime;
       final double w = _walkAmount;
-      _modelLegL!.rotation.setAxisAngle(_xAxis, clip.angle('leg_l', t) * w);
-      _modelLegR!.rotation.setAxisAngle(_xAxis, clip.angle('leg_r', t) * w);
-      _modelArmL!.rotation.setAxisAngle(_xAxis, clip.angle('arm_l', t) * w);
-      _modelArmR!.rotation.setAxisAngle(_xAxis, clip.angle('arm_r', t) * w);
+      // Композиция: прижим к телу (ось Z) + замахи из клипа (ось X).
+      pose(_modelLegL!, _legAdduct, clip.angle('leg_l', t) * w * _legSwingK);
+      pose(_modelLegR!, -_legAdduct, clip.angle('leg_r', t) * w * _legSwingK);
+      pose(_modelArmL!, _armAdduct, clip.angle('arm_l', t) * w * _armSwingK);
+      pose(_modelArmR!, -_armAdduct, clip.angle('arm_r', t) * w * _armSwingK);
       _modelTorso!.rotation.setAxisAngle(_xAxis, clip.angle('torso', t) * w);
       root.position.y = clip.bounceAt(t) * w;
       return;
     }
     if (root != null) {
+      // Покой/процедурная поза: те же коэффициенты — руки прижаты, шаг короче.
       root.position.y = sin(_walkPhase).abs() * 0.02 * _walkAmount;
-      _modelArmL!.rotation.setAxisAngle(_xAxis, swing);
-      _modelArmR!.rotation.setAxisAngle(_xAxis, -swing);
-      _modelLegL!.rotation.setAxisAngle(_xAxis, -swing);
-      _modelLegR!.rotation.setAxisAngle(_xAxis, swing);
+      pose(_modelArmL!, _armAdduct, swing * _armSwingK);
+      pose(_modelArmR!, -_armAdduct, -swing * _armSwingK);
+      pose(_modelLegL!, _legAdduct, -swing * _legSwingK);
+      pose(_modelLegR!, -_legAdduct, swing * _legSwingK);
       return;
     }
     leftArm.rotation.setAxisAngle(_xAxis, swing);

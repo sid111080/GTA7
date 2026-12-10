@@ -6,8 +6,10 @@ import 'package:flame_3d/resources.dart';
 import 'package:flutter/material.dart' show Color;
 
 import '../world/city_map.dart';
+import '../world/character_model.dart';
 import '../world/facade.dart' show srgbToLinear;
 import 'car.dart';
+import 'eva_run_clip.dart';
 
 // ---------------------------------------------------------------------------
 // Пешеходы-NPC: обход тротуаров кварталов, паника от машин и сбивание.
@@ -18,8 +20,7 @@ import 'car.dart';
 //    [fleeRadius] — паника (бегство свободным движением с коллизиями);
 //  * hit — сбита машиной: отбрасывание импульсом от машины с трением +
 //    падение (тело вокруг своей оси X, тень остаётся плоской);
-//  * lying — лежит на земле [_lyingDuration] секунд;
-//  * getUp — поднимается (угол падения обратно в 0) и возвращается к walk.
+//  * lying — лежит на земле навсегда (сбитый пешеход больше не встаёт).
 //
 // Тело (голова, туловище, руки, ноги) собрано в pivot [_bodyPivot] — он
 // вращается при падении; тень — отдельный ребёнок компонента, поэтому
@@ -35,22 +36,10 @@ final SpatialMaterial _skinMaterial = SpatialMaterial(
   roughness: 0.9,
 );
 
-/// «Детская» тень: плоский тёмный диск под ногами.
-final UnlitMaterial _shadowMaterial = UnlitMaterial(
-  albedoColor: const Color(0xFF020202), // линейный (как у машин)
-);
-
 final SphereMesh _headMesh = SphereMesh(
   radius: 0.15,
   segments: 12,
   material: _skinMaterial,
-);
-
-final CylinderMesh _shadowMesh = CylinderMesh(
-  radius: 0.35,
-  height: 0.02,
-  segments: 18,
-  material: _shadowMaterial,
 );
 
 /// Комплект одежды: рубашка + брюки + меши под эти материалы.
@@ -98,14 +87,22 @@ final List<_Outfit> _outfits = <_Outfit>[
 
 /// Ось X — вокруг неё качаются руки и ноги при ходьбе и падает тело.
 final Vector3 _xAxis = Vector3(1, 0, 0);
+final Vector3 _zAxis = Vector3(0, 0, 1);
+
+// Руки прижаты к телу (по просьбе игрока: «похожи на зомби» — руки торчат
+// в стороны). _armAdduct — постоянный доворот плеча вокруг Z (кисть к центру
+// тела), _armSwingK — множитель размаха клипа.
+const double _armAdduct = 0.14; // рад
+const double _armSwingK = 0.6;
 
 /// Простой контейнер-pivot для группы конечностей (как у игрока).
 class _LimbPivot extends Component3D {
-  _LimbPivot({super.position, super.children});
+  _LimbPivot({super.position, super.rotation, super.children});
 }
 
 /// Состояние пешехода (машина состояний сбивания).
-enum _PedState { walk, hit, lying, getUp }
+/// Сбитый пешеход больше НЕ встаёт: hit → lying и остаётся лежать навсегда.
+enum _PedState { walk, hit, lying }
 
 /// Пешеход-NPC: обход тротуара квартала, паника от машин, отлёт и падение
 /// при наезде.
@@ -121,6 +118,8 @@ class Pedestrian extends Component3D {
     required List<Car> cars,
     required Random rng,
     Mesh? model,
+    List<CharacterPart>? parts,
+    EvaRunClip? clip,
   }) {
     final double bx = city.blockCenters[rng.nextInt(city.blockCenters.length)];
     final double bz = city.blockCenters[rng.nextInt(city.blockCenters.length)];
@@ -133,6 +132,9 @@ class Pedestrian extends Component3D {
       dir: rng.nextBool() ? 1 : -1,
       outfit: _outfits[rng.nextInt(_outfits.length)],
       model: model,
+      parts: parts,
+      clip: clip,
+      phase: rng.nextDouble() * 6.283,
     );
   }
 
@@ -145,13 +147,53 @@ class Pedestrian extends Component3D {
     required this.dir,
     required _Outfit outfit,
     Mesh? model,
+    List<CharacterPart>? parts,
+    EvaRunClip? clip,
+    double phase = 0,
   }) : _ringR = _ringRadius(city),
        super(position: Vector3.zero()) {
     // Приватное именованное поле нельзя инициализировать формалом this._t —
     // присваиваем в теле конструктора.
     _t = t;
 
-    if (model != null) {
+    if (parts != null) {
+      // Разбитая модель Man: туловище + 4 конечности на pivot'ах, клип
+      // «Hip Hop Dancing» из assets/Man/man_animation.glb (_applyDance).
+      // Контейнер разворачивает модель на 180° вокруг Y (как у игрока: в
+      // своём пространстве модель смотрит в -Z), поэтому знаки углов клипа
+      // (извлечены со знаком для root-контейнера 180°) совпадают.
+      _danceClip = clip;
+      _dancePhase = phase;
+      // ignore: avoid_print
+      print('[dbg] ped parts model, parts=${parts.map((p) => p.name).toList()}');
+      final flip = _LimbPivot(
+        rotation: Quaternion.axisAngle(Vector3(0, 1, 0), pi),
+      );
+      for (final part in parts) {
+        final body = MeshComponent(
+          mesh: part.mesh,
+          position: Vector3(-part.pivot.x, -part.pivot.y, -part.pivot.z),
+        );
+        final pivot = _LimbPivot(position: part.pivot, children: [body]);
+        switch (part.name) {
+          case 'arm_l':
+            _limbPivots['arm_l'] = pivot;
+          case 'arm_r':
+            _limbPivots['arm_r'] = pivot;
+          case 'leg_l':
+            _limbPivots['leg_l'] = pivot;
+          case 'leg_r':
+            _limbPivots['leg_r'] = pivot;
+          default:
+            _limbPivots['torso'] = pivot;
+        }
+        flip.add(pivot);
+      }
+      _flipRoot = flip;
+      // Падение (hit/lying) крутит _bodyPivot вокруг X — переворот 180°
+      // лежит ниже, поэтому падение не задевает ориентацию модели.
+      _bodyPivot = _LimbPivot(children: <Component3D>[flip]);
+    } else if (model != null) {
       // Единая модель Man: всё тело — один меш в pivot-е (падает целиком).
       // Рига нет, поэтому шаг — подскок тела (_applyWalkPose), а не качание
       // конечностей; pivot'ы рук/ног не создаются.
@@ -211,11 +253,7 @@ class Pedestrian extends Component3D {
       );
     }
 
-    final shadow = MeshComponent(
-      mesh: _shadowMesh,
-      position: Vector3(0, 0.02, 0),
-    );
-    addAll(<Component3D>[_bodyPivot, shadow]);
+    add(_bodyPivot);
 
     // Встать на кольцо и повернуться по ходу обхода.
     final (double x, double z) = _ringPoint(_t);
@@ -254,11 +292,30 @@ class Pedestrian extends Component3D {
   /// подскок тела, а не качание конечностей.
   Component3D? _meshBody;
 
+  // --- Танцевальная анимация (parts-модель Man) ---------------------------
+
+  /// Pivot'ы конечностей разбитой модели Man по именам частей
+  /// (arm_l, arm_r, leg_l, leg_r, torso). Пуст — танец выключен.
+  final Map<String, _LimbPivot> _limbPivots = {};
+
+  /// Корень частей с переворотом 180°; [position].y — подскок клипа.
+  _LimbPivot? _flipRoot;
+
+  /// Клип «Hip Hop Dancing» (assets/data/man_dancing.json) или null.
+  EvaRunClip? _danceClip;
+
+  /// Индивидуальная фаза танца (сек), чтобы люди на улице не танцевали
+  /// синхронно.
+  double _dancePhase = 0;
+
+  /// Накопленное время танца (сек).
+  double _danceTime = 0;
+
   // --- Состояние сбивания --------------------------------------------------
 
   _PedState _state = _PedState.walk;
 
-  /// Таймер текущего состояния (hit/lying/getUp), секунд.
+  /// Таймер текущего состояния (hit), секунд.
   double _stateTimer = 0;
 
   /// Угол падения тела вокруг оси X: 0 — стоит, π/2 — лежит.
@@ -408,22 +465,12 @@ class Pedestrian extends Component3D {
         _updateWalk(dt);
         _checkCarHit();
         _applyWalkPose();
+        _applyDance(dt);
       case _PedState.hit:
         _updateHit(dt);
       case _PedState.lying:
-        _stateTimer -= dt;
-        if (_stateTimer <= 0) {
-          _state = _PedState.getUp;
-          _stateTimer = _hitDuration;
-        }
-      case _PedState.getUp:
-        _stateTimer -= dt;
-        _fallAngle = max(0, _fallAngle - dt * _fallRate);
-        _applyFall();
-        if (_fallAngle <= 0) {
-          _state = _PedState.walk;
-          position.y = 0;
-        }
+        // Сбитый пешеход остаётся лежать навсегда (по требованию игрока).
+        break;
     }
   }
 
@@ -499,7 +546,11 @@ class Pedestrian extends Component3D {
     _fallAngle = 0;
     _walkAmount = 0;
     _fleeing = false;
+    onHit?.call();
   }
+
+  /// Колбэк «пешеход сбита» — игровой увеличивает счётчик сбитых.
+  void Function()? onHit;
 
   /// Фаза отлёта: движение импульсом с трением + падение тела.
   void _updateHit(double dt) {
@@ -553,6 +604,9 @@ class Pedestrian extends Component3D {
   /// Поза ходьбы: у примитивной фигуры руки и ноги покачиваются в противофазе
   /// вокруг оси X; у загруженной модели Man (без рига) — лёгкий подскок тела.
   void _applyWalkPose() {
+    if (_limbPivots.isNotEmpty) {
+      return; // позу задаёт танцевальный клип (_applyDance)
+    }
     final body = _meshBody;
     if (body != null) {
       body.position.y = sin(_walkPhase).abs() * 0.03 * _walkAmount;
@@ -563,5 +617,45 @@ class Pedestrian extends Component3D {
     _rightArm.rotation.setAxisAngle(_xAxis, -swing);
     _leftLeg.rotation.setAxisAngle(_xAxis, -swing);
     _rightLeg.rotation.setAxisAngle(_xAxis, swing);
+  }
+
+  /// Танец «Hip Hop Dancing» (клип из assets/Man/man_animation.glb) на
+  /// pivot'ах разбитой модели: замахи конечностей, наклон корпуса и
+  /// вертикальный подскок. Углы извлечены со знаком для контейнера, повёрнутого
+  /// на 180° (тот же, что у клипа EVA), фаза у каждого пешехода своя.
+  void _applyDance(double dt) {
+    final clip = _danceClip;
+    if (clip == null || _limbPivots.isEmpty) {
+      return;
+    }
+    _danceTime += dt;
+    final t = _danceTime + _dancePhase;
+    void swing(String bone, String part) {
+      final p = _limbPivots[part];
+      if (p == null) {
+        return;
+      }
+      if (part == 'arm_l' || part == 'arm_r') {
+        // Рука: прижим к телу (вращение вокруг Z) + укороченный размах
+        // клипа (вращение вокруг X в povёрнутой системе — компонуем
+        // кватернионы: доворот плеча, затем замаx).
+        final adduct = part == 'arm_l' ? _armAdduct : -_armAdduct;
+        final q =
+            Quaternion.axisAngle(_zAxis, adduct) *
+            Quaternion.axisAngle(_xAxis, clip.angle(bone, t) * _armSwingK);
+        p.rotation.setValues(q.x, q.y, q.z, q.w);
+      } else {
+        p.rotation.setAxisAngle(_xAxis, clip.angle(bone, t));
+      }
+    }
+
+    swing('arm_l', 'arm_l');
+    swing('arm_r', 'arm_r');
+    swing('leg_l', 'leg_l');
+    swing('leg_r', 'leg_r');
+    // Корпус клипа накручивается на полный оборот за цикл (проекция
+    // spine_01x — breakdance-вращение): кувырок вокруг щиколоток выглядел
+    // бы сломанно — корпус держим ровным, танец читают конечности + подскок.
+    _flipRoot?.position.setValues(0, clip.bounceAt(t), 0);
   }
 }

@@ -26,7 +26,10 @@ class EvaRunTrack {
     for (var i = 0; i < times.length - 1; i++) {
       if (tt <= times[i + 1]) {
         final double denom = times[i + 1] - times[i];
-        final double f = denom > 0 ? (tt - times[i]) / denom : 0;
+        final double f0 = denom > 0 ? (tt - times[i]) / denom : 0;
+        // Smoothstep вместо линейной интерполяции: движение плавнее,
+        // без «углов» на стыках ключевых кадров (просьба игрока).
+        final double f = f0 * f0 * (3 - 2 * f0);
         return angles[i] * (1 - f) + angles[i + 1] * f;
       }
     }
@@ -70,10 +73,17 @@ class EvaRunClip {
     return bounceY.last;
   }
 
-  /// Читает `assets/data/eva_running.json` (см. tool/extract_eva_run.py).
+  /// Читает клип бега EVA (`assets/data/eva_running.json`, см.
+  /// tool/extract_eva_run.py).
   static Future<EvaRunClip> load() async =>
-      // Полный ключ: rootBundle не добавляет префикс 'assets/' сам.
-      parse(await rootBundle.loadString('assets/data/eva_running.json'));
+      loadFrom('assets/data/eva_running.json');
+
+  /// Читает клип того же формата из произвольного asset-пути — например,
+  /// танец мужчины `assets/data/man_dancing.json`
+  /// (tool/extract_man_dance.py из assets/Man/man_animation.glb).
+  /// Полный ключ: rootBundle не добавляет префикс 'assets/' сам.
+  static Future<EvaRunClip> loadFrom(String path) async =>
+      parse(await rootBundle.loadString(path));
 
   static EvaRunClip parse(String src) {
     final Map<String, dynamic> j = jsonDecode(src) as Map<String, dynamic>;
