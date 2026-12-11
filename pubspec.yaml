@@ -100,6 +100,17 @@ flutter:
     # Школьный автобус (tool/build_school_bus_glb.py: 58K полигонов,
     # 11 примитивов, текстуры зашиты в GLB; морда в +Z, длина 11.7 м).
     - assets/models/traffic/school_bus.glb
+    # AMC AMX 1968 (tool/build_amc_glb.py: 160K треугольников, 1 примитив,
+    # атлас 4096² в JPEG; морда в +Z, длина 4.16 м, масштаб см->м).
+    - assets/models/traffic/amc_amx_1968.glb
+    # УАЗ-452 «Буханка» police (tool/build_uaz452_glb.py: 16K граней,
+    # 3 примитива; линзы маячка — PNG+BLEND; UV тайлятся, сэмплер REPEAT;
+    # морда в +Z, длина 4.47 м).
+    - assets/models/traffic/uaz452_police.glb
+    # Стилизованный полицейский пикап (tool/build_police_stylized_glb.py:
+    # 78K граней, 11 примитивов, 9 атласов JPEG; масштаб ×0.1, морда в +Z,
+    # длина 5.0 м; UV тайлены — сдвинуты в [0,1]).
+    - assets/models/traffic/police_stylized.glb
     - assets/models/traffic/police.obj
     - assets/models/traffic/police.mtl
     - assets/models/traffic/uaz_baked.obj

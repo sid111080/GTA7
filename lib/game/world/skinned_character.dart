@@ -35,6 +35,13 @@ Future<Model?> loadSkinnedCharacter(String path) async {
       if (mesh == null) {
         continue;
       }
+      // Экспортный сдвиг mesh-узла (RigModels: T=[0,125,0] во всех трёх
+      // моделях EVA/man2/girl): клип GLB уже ставит персонажа на землю в
+      // пространстве сцены (ступни y≈0, бёдра ≈0.79 м — проверено разбором
+      // скелета), а flame_3d умножает combinedTransform mesh-узла поверх
+      // скиннинга — сдвиг давал двойной подъём ~0.875 м, и герой с
+      // пешеходами парили над асфальтом. Обнуляем: рендер встает на землю.
+      node.transform.setTranslation(Vector3.zero());
       for (final surface in mesh.surfaces) {
         final material = surface.material;
         if (material is SpatialMaterial) {

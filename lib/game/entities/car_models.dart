@@ -218,6 +218,60 @@ final CarModelSpec schoolBus = CarModelSpec(
   ownWheels: true,
 );
 
+/// AMC AMX 1968 — американский спутниковый two-seat GT: длинный нос,
+/// fastback-крыша, тёмно-зелёная краска с патиной. Источник
+/// `assets/models/AMC_AMX_1968/AMC_AMX_1968.obj` (160K треугольников, один
+/// текстурный атлас 4096² RGBA — альфа не используется). Модель была в
+/// сантиметрах, центрирована в нуле; GLB собран скриптом
+/// tool/build_amc_glb.py: масштаб ×0.01 (габариты 1.77×1.37×4.16 м), морда
+/// была уже в +Z (решётка/фары на +Z, проверен рендером), низ опущен на
+/// y=0, атлас зашит как JPEG q88. «Патинирование» не добавлялось — ржавые
+/// потёртости уже вшиты в атлас источника.
+final CarModelSpec amcAmx = CarModelSpec(
+  name: 'AMC AMX 1968',
+  objFile: 'traffic/amc_amx_1968.glb',
+  glb: true,
+  wheelPositions: const <Vector3>[],
+  shadowSize: Vector3(1.9, 0.02, 4.4),
+  ownWheels: true,
+);
+
+/// УАЗ-452 «Буханка» police — белый фургон с синими полосами и сине-красным
+/// проблесковым маячком на крыше. Источник
+/// `assets/models/Uaz452_Police/Uaz452_Police.obj` (16 443 треугольника,
+/// 3 текстурных материала: два атласа 2048² непрозрачные → JPEG, один
+/// почти полностью прозрачный (линзы маячка) → PNG + alphaMode BLEND).
+/// Модель уже в метрах (2.30×2.28×4.47), морда в +Z (фары/решётка на +Z —
+/// проверен рендером tool/tmp_uaz452_orient.py); UV тайлятся по U до ~3 —
+/// сэмплер GLB оставлен REPEAT. GLB собран tool/build_uaz452_glb.py
+/// (чанки ≤20K граней — защита от Uint16-индексов flame_3d).
+final CarModelSpec uaz452Police = CarModelSpec(
+  name: 'УАЗ-452 «Буханка» (полиция)',
+  objFile: 'traffic/uaz452_police.glb',
+  glb: true,
+  wheelPositions: const <Vector3>[],
+  shadowSize: Vector3(2.4, 0.02, 4.6),
+  ownWheels: true,
+);
+
+/// Стилизованный полицейский пикап: чёрно-белая расцветка с надписями
+/// POLICE, синий спейкл-стекло, красные проблесковые колпаки на крыше,
+/// хром-решётка/бампер, госномера. Источник
+/// `assets/models/Police_Car_Stylized/Police_Car_Stylized.obj` (78 631
+/// треугольник, 9 текстурных материала, все атласы 2048² непрозрачные →
+/// JPEG). Модель в юнитах: масштаб ×0.1 → 5.0×2.0×1.7 м, морда в +Z, верх
+/// в +Y (проверено рендером проекций). UV тайлятся по U до ~2 — сдвинуты
+/// в [0,1] по лицу (flame_3d игнорирует сэмплер GLB). GLB собран
+/// tool/build_police_stylized_glb.py (чанки ≤20K граней).
+final CarModelSpec policeCarStylized = CarModelSpec(
+  name: 'Полицейский пикап',
+  objFile: 'traffic/police_stylized.glb',
+  glb: true,
+  wheelPositions: const <Vector3>[],
+  shadowSize: Vector3(2.1, 0.02, 5.1),
+  ownWheels: true,
+);
+
 /// Все доступные модели машин.
 final List<CarModelSpec> carModels = <CarModelSpec>[
   emergencyVehicle,
@@ -231,6 +285,9 @@ final List<CarModelSpec> carModels = <CarModelSpec>[
   chevrolet,
   policeInterceptor,
   schoolBus,
+  amcAmx,
+  uaz452Police,
+  policeCarStylized,
 ];
 // ГАЗ-21 «Волга» пока отсутствует: исходник в assets/models/VOLGA — два
 // меша 20×20×10 м (фон + перекошенный кузов), годного кузова в нём нет.
