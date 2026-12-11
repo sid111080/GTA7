@@ -172,10 +172,9 @@ packages:
   flame_3d:
     dependency: "direct main"
     description:
-      name: flame_3d
-      sha256: "85dbda518b7a17628a898e39b2cc2f37f6e3bb69106b88e96de506c2b3696354"
-      url: "https://pub.dev"
-    source: hosted
+      path: "third_party/flame_3d"
+      relative: true
+    source: path
     version: "0.3.2"
   flutter:
     dependency: "direct main"
@@ -183,9 +182,11 @@ packages:
     source: sdk
     version: "0.0.0"
   flutter_gpu:
-    dependency: transitive
-    description: flutter
-    source: sdk
+    dependency: "direct overridden"
+    description:
+      path: "third_party/flutter_gpu"
+      relative: true
+    source: path
     version: "0.0.0"
   flutter_lints:
     dependency: "direct dev"
@@ -548,4 +549,4 @@ packages:
     version: "3.1.4"
 sdks:
   dart: ">=3.13.3 <4.0.0"
-  flutter: ">=3.47.0"
+  flutter: ">=3.44.0"

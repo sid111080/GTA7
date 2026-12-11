@@ -2,6 +2,7 @@ import 'dart:math';
 
 import 'package:flame_3d/components.dart';
 import 'package:flame_3d/game.dart';
+import 'package:flame_3d/model.dart';
 import 'package:flame_3d/resources.dart';
 import 'package:flutter/material.dart' show Color;
 
@@ -9,6 +10,7 @@ import '../systems/input_system.dart';
 import '../world/character_model.dart';
 import '../world/city_map.dart';
 import '../world/facade.dart' show srgbToLinear;
+import '../world/skinned_character.dart';
 import 'eva_run_clip.dart';
 
 // ---------------------------------------------------------------------------
@@ -189,6 +191,17 @@ class Player extends Component3D {
   EvaRunClip? _runClip;
   double _runTime = 0;
 
+  /// Скинованный корень EVA (EVA_RUN.glb): SkinnedModel в контейнере-повороте.
+  /// Не null, если игрок отрисован GLB-моделью (setSkinnedModel); тогда
+  /// _modelRoot/конечности не используются.
+  Component3D? _skinnedRoot;
+
+  /// Сама скинованная модель (для управления скоростью клипа) и текущий
+  /// множитель скорости: в покое анимация плавно застывает (rate → 0),
+  /// при ходьбе раскручивается до 1.
+  SkinnedModel? _skinnedChar;
+  double _skinnedRate = 0;
+
   final Component3D leftArm;
   final Component3D rightArm;
   final Component3D leftLeg;
@@ -276,6 +289,41 @@ class Player extends Component3D {
     _walkPhase = 0;
   }
 
+  /// Заменяет примитивную фигуру скинованной EVA из EVA_RUN.glb: скелет и
+  /// клип «Running» (бег с прижатыми руками) играет сам flame_3d, текстуры
+  /// зашиты в GLB. Единицы GLB — сантиметры (рост 250), scale 0.007 → 1.75 м.
+  /// Контейнер доворачивает модель на -90° вокруг Y — как у пешеходов
+  /// (узел mesh в GLB повёрнут на +90°, персонаж смотрит вдоль -Z своих
+  /// осей; без поворота EVA бежалась бы спиной вперёд). Вызывается из
+  /// onLoad игры; при успехе setModel не вызывается.
+  void setSkinnedModel(
+    Model model, {
+    String animationName = 'Running',
+    double scale = 0.007,
+  }) {
+    if (_modelRoot != null || _skinnedRoot != null) {
+      return;
+    }
+    final character = SkinnedModel(
+      model: model,
+      animationName: animationName,
+      scale: Vector3.all(scale),
+    );
+    final flip = _LimbPivot(
+      rotation: Quaternion.axisAngle(_yAxis, -pi / 2),
+    );
+    flip.add(character);
+    _skinnedRoot = flip;
+    _skinnedChar = character;
+    for (final part in _visuals) {
+      part.removeFromParent();
+    }
+    _visuals
+      ..clear()
+      ..add(flip);
+    add(flip);
+  }
+
   /// Скрыть/показать визуал игрока. Скрытие — через удаление частей из дерева,
   /// показ — возврат обратно и сброс позы в нейтральную.
   void setHidden(bool hidden) {
@@ -323,6 +371,16 @@ class Player extends Component3D {
     }
 
     final bool moving = dx != 0 || dz != 0;
+
+    // Скинованная EVA: в покое клип «Running» плавно застывает (иначе
+    // она бегла бы «на месте» на спавне), при движении раскручивается
+    // до нормальной скорости.
+    final SkinnedModel? sc = _skinnedChar;
+    if (sc != null) {
+      _skinnedRate +=
+          ((moving ? 1.0 : 0.0) - _skinnedRate) * min(1.0, dt * 8);
+      sc.rate = _skinnedRate;
+    }
 
     // Анимация шага: амплитуда нарастает при движении и спадает в покое.
     // Клип бега (если задан) идёт своим временем, не завися от фазы

@@ -24,6 +24,7 @@ import 'world/building.dart';
 import 'world/character_model.dart';
 import 'world/city_map.dart';
 import 'world/facade.dart';
+import 'world/skinned_character.dart';
 import 'world/street_props.dart';
 
 // ---------------------------------------------------------------------------
@@ -189,26 +190,51 @@ class MoscowGame extends FlameGame3D<World3D, FollowCamera3D>
     for (final spec in carModels) {
       // Textured-модели (полиция) грузятся с текстурами из .mtl —
       // ObjParser flame_3d map_Kd не грузит.
-      bodyModels[spec.name] = spec.textured
-          ? await loadTexturedCarModel('models/${spec.objFile}')
-          : await ModelParser.parse('models/${spec.objFile}');
+      if (spec.glb) {
+        // GLB с зашитыми PNG-текстурами (ВАЗ-2101): парсер кладёт sRGB-байты
+        // как есть, а шейдер считает альбедо линейным — конвертируем.
+        final m = await ModelParser.parse('models/${spec.objFile}');
+        linearizeModelTextures(m);
+        bodyModels[spec.name] = m;
+      } else {
+        bodyModels[spec.name] = spec.textured
+            ? await loadTexturedCarModel('models/${spec.objFile}')
+            : await ModelParser.parse('models/${spec.objFile}');
+      }
     }
     _createCars(bodyModels);
-    // Модели персонажей: Eva — главному герою (разбита на части: туловище,
-    // руки, ноги — для анимации ходьбы), Man — пешеходам (целиком).
+    // Модели персонажей: Eva — главному герою; Man — пешеходам.
     // Загружаются до сборки мира (пешеходы получают меш Man в конструкторе).
-    final evaParts = await loadCharacterParts('eva');
-    // Клип бега из GLB EVA (tool/extract_eva_run.py): углы и подскок для
-    // жёстких pivot'ов туловища/рук/ног вместо процедурного покачивания.
-    final evaRunClip = await EvaRunClip.load();
-    player.setModel(evaParts, runClip: evaRunClip);
-    final manParts = await loadCharacterParts('man2');
-    // Танцевальный клип пешеходов — из assets/Man/man_animation.glb
-    // (tool/extract_man_dance.py), тот же формат, что у клипа EVA.
-    final manDance = await EvaRunClip.loadFrom(
-      'assets/data/man2_running.json',
+    // EVA — скинованный EVA_RUN.glb (настоящий скелетный клип «Running» +
+    // текстуры зашиты внутрь); разбитый OBJ + JSON-клип — запасной вариант,
+    // если GLB не распарсился.
+    final evaSkin = await loadSkinnedCharacter(
+      'Eva Navarro 3D Animated Model/EVA_RUN.glb',
     );
-    _buildWorld(textures, manParts, manDance);
+    if (evaSkin != null) {
+      player.setSkinnedModel(evaSkin);
+    } else {
+      final evaParts = await loadCharacterParts('eva');
+      // Клип бега из GLB EVA (tool/extract_eva_run.py): углы и подскок для
+      // жёстких pivot'ов туловища/рук/ног вместо процедурного покачивания.
+      final evaRunClip = await EvaRunClip.load();
+      player.setModel(evaParts, runClip: evaRunClip);
+    }
+    // Пешеходы — скинованный man2.glb: скелет и клип «Running» играет сам
+    // flame_3d (tool-путь: assets добавлены в pubspec). OBJ + JSON-клип —
+    // запасной вариант, если GLB не распарсился.
+    final manSkin = await loadSkinnedCharacter('man2/man2.glb');
+    final manParts = manSkin == null
+        ? await loadCharacterParts('man2')
+        : null;
+    final manDance = manParts == null
+        ? null
+        : await EvaRunClip.loadFrom('assets/data/man2_running.json');
+    // Второй скинованный пешеход — девушка (girl.glb, тот же конвейер
+    // Animate3D: AuxScene, mesh +90° по Y, рост 250 единиц). Если GLB
+    // не распарсился, пешеходы просто остаются на man2.
+    final girlSkin = await loadSkinnedCharacter('girl/girl.glb');
+    _buildWorld(textures, manParts, manDance, manSkin, girlSkin);
     // Звук грузится последним и не роняет игру при отсутствии аудио.
     await sound.load();
     worldReady = true;
@@ -225,36 +251,63 @@ class MoscowGame extends FlameGame3D<World3D, FollowCamera3D>
         );
 
     // Парковка на стартовой позиции (центровые улицы x=0 / z=0): прежние
-    // четыре машины плюс Mercedes-Benz 540K (бывший «Кабрио»), Dodge Polara
-    // уже в списке (carModels[3]), Nissan Skyline ER34 и чёрный Mustang —
-    // по требованию игрока они стоят у старта, а не ездят в трафике.
+    // четыре машины плюс Mercedes-Benz 540K (бывший «Кабрио»), Dodge Polara,
+    // Nissan Skyline ER34 и чёрный Mustang — по требованию игрока они
+    // стоят у старта, а не ездят в трафике. Голубой ВАЗ-2101 убран из игры
+    // по требованию игрока; старая зелёная расцветка ВАЗ стоит здесь же
+    // (parked) и одновременно ездит в трафике — как ZIL, carFor создаёт
+    // отдельный экземпляр на каждый вызов.
     final parked = <Car>[
-      carFor(carModels[2], position: Vector3(-2, 0, -8), heading: pi),
-      // Dodge Polara police: прежнее место (8, -6) упиралось в здание
-      // (коллизия 8.9..18.0, -19.9..-7.2) — кузов заезжал в стену дома,
-      // сесть в машину было нельзя. Перенесена на свободный центральный проспект
-      // (x∈[-3,3]) — точка (2, -10) проверена по collisionBoxes: CLEAR.
-      carFor(carModels[3], position: Vector3(2, 0, -10), heading: 0),
-      // УАЗ (вместо снятого по требованию игрока ВАЗ-2101) — в стартовой
-      // зоне на прежнем месте (2, -16).
-      carFor(carModels[4], position: Vector3(2, 0, -16), heading: 0),
+      // Dodge Polara police: перенесена подальше от старта по требованию
+      // игрока — на дальний угол внешнего кольца (104, -104) у самой
+      // границы района/леса: её можно случайно найти, исследуя карту, и
+      // покататься. (История: место (8,-6) упиралось в здание; затем она
+      // стояла на проспекте (2,-10) — его занял Chevrolet.)
+      carFor(carModels[2], position: Vector3(104, 0, -104), heading: 0),
+      // Старый Chevrolet (патинированный седан) — на прежнем месте полиции
+      // у спавна (2, -10), мордью вдоль проспекта. Точка проверена по
+      // collisionBoxes: CLEAR; кузов 4.8 м — даже короче прежней Police
+      // (5.2 м), так что в эту же точку встаёт свободно.
+      carFor(carModels[8], position: Vector3(2, 0, -10), heading: 0),
+      // УАЗ — в стартовой зоне на прежнем месте (2, -16).
+      carFor(carModels[3], position: Vector3(2, 0, -16), heading: 0),
       // ZIL аварийной службы: около стартовой точки (по требованию игрока),
       // кроме трафика он стоит здесь же.
       carFor(carModels[0], position: Vector3(-2, 0, -16), heading: pi),
-      // Минивэн Alphard убран из игры по требованию игрока.
-      // Москвич и Mustang — прежние места.
-      carFor(carModels[6], position: Vector3(2, 0, 10), heading: 0), // Москвич
-      carFor(carModels[7], position: Vector3(-2, 0, 18), heading: pi), // Mustang
+      // Минивэн Alphard и голубой ВАЗ-2101 убраны из игры по требованию
+      // игрока. Москвич и Mustang — прежние места.
+      carFor(carModels[5], position: Vector3(2, 0, 10), heading: 0), // Москвич
+      carFor(carModels[6], position: Vector3(-2, 0, 18), heading: pi), // Mustang
+      // ВАЗ-2101 (старая зелёная расцветка) — у старта на свободной стороне
+      // центрального проспекта (x=2 — на дороге x∈[-3,3]), мордью к спавну
+      // (heading 0 = +Z). Точка проверена по collisionBoxes: до полиции
+      // (2,-10) ~2.4 м, от спавна (0,0) ~3.6 м. Ещё один экземпляр той же
+      // модели ездит в трафике (среднее кольцо).
+      carFor(carModels[7], position: Vector3(2, 0, -3), heading: 0),
+      // Новый полицейский интерцептор (156K полигонов, мигалка, надписи
+      // POLICE) — по требованию игрока перенесён подальше: на дальний
+      // диагональный перекрёсток (-104, 104) у самой границы города
+      // (~147 м от спавна) — случайная находка при исследовании карты.
+      // Сетка улиц: roadCenters = [-104,-78,-52,-26,0,26,52,78,104],
+      // т.е. точка — пересечение двух улиц, heading 0 — вдоль улицы x=-104.
+      carFor(carModels[9], position: Vector3(-104, 0, 104), heading: 0),
+      // Школьный автобус (11.7 м) — на западной стороне проспекта перед
+      // спавном, мордью к спавну (heading pi): виден сразу при старте.
+      // Габариты 3.0×11.7 м: z∈[3.2,14.8] — не залезает на поперечную
+      // улицу z=0 (z≤3) и не задевает Mustang (-2,18, z≥15.4);
+      // x∈[-3.5,-0.5] — левее полосы Москвича (2,10).
+      carFor(carModels[10], position: Vector3(-2, 0, 9), heading: pi),
     ];
 
-    // Трафик: 4 машины (индексы 0,1,2,5: ZIL аварийной службы, бензовоз,
-    // Жигули, пожарная — Alphard убран) на кольцевых маршрутах, в разных
-    // точках, чтобы не сталкиваться на старте.
+    // Трафик: 4 машины (индексы 0,1,7,4: ZIL аварийной службы, бензовоз,
+    // Жигули старой зелёной расцветки, пожарная — Alphard и голубой ВАЗ
+    // убраны) на кольцевых маршрутах, в разных точках, чтобы не сталкиваться
+    // на старте.
     final trafficCars = <Car>[
       carFor(carModels[0]),
       carFor(carModels[1]),
-      carFor(carModels[2]),
-      carFor(carModels[5]),
+      carFor(carModels[7]),
+      carFor(carModels[4]),
     ];
     traffic = TrafficSystem(cars: trafficCars);
     traffic.placeCar(trafficCars[0], 0, 0);
@@ -266,12 +319,16 @@ class MoscowGame extends FlameGame3D<World3D, FollowCamera3D>
   }
 
   /// Собирает статичную геометрию города, игрока, машины и освещение в мире.
-  /// [manParts]/[manDance] — разбитая модель Man2 и клип «Running»
-  /// для пешеходов (null parts — пешеходы из примитивов).
+  /// [manSkin] — скинованный man2.glb для пешеходов; [girlSkin] — второй
+  /// скинованный пешеход (girl.glb), чередуется с man2 случайно;
+  /// [manParts]/[manDance] —
+  /// запасной OBJ-путь (null skin — пешеходы из примитивов/частей).
   void _buildWorld(
     List<Texture> facadeTextures,
     List<CharacterPart>? manParts,
     EvaRunClip? manDance,
+    Model? manSkin,
+    Model? girlSkin,
   ) {
     final components = <Component3D>[];
     final side = mapSide;
@@ -374,6 +431,9 @@ class MoscowGame extends FlameGame3D<World3D, FollowCamera3D>
           rng: pedRng,
           parts: manParts,
           clip: manDance,
+          // Второй тип пешехода — девушка (girl.glb); чередование
+          // случайное (50/50), при провале загрузки остаётся man2.
+          skinned: girlSkin != null && pedRng.nextBool() ? girlSkin : manSkin,
         ),
     ];
     for (final ped in pedestrians) {

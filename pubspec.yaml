@@ -38,6 +38,18 @@ dependencies:
   flame: ^1.38.2
   audioplayers: ^6.1.0
 
+# Пропатченный flame_3d (third_party/flame_3d): лимит суставов на Surface
+# поднят 16 -> 80 (шейдер пересобран impellerc с joints[80]), иначе скин
+# man2.glb (70 суставов) роняет рендер с чёрным экраном.
+dependency_overrides:
+  flame_3d:
+    path: third_party/flame_3d
+  # Пропатченный flutter_gpu (third_party/flutter_gpu): HostBuffer
+  # _allocateEmplacement теперь учитывает длину данных при выборе блока
+  # (оригинал ронял 'Failed to write range' на блоках JointMatrices 5120 B).
+  flutter_gpu:
+    path: third_party/flutter_gpu
+
 dev_dependencies:
   flutter_test:
     sdk: flutter
@@ -73,6 +85,21 @@ flutter:
     - assets/models/traffic/tanker.mtl
     - assets/models/traffic/vaz.obj
     - assets/models/traffic/vaz.mtl
+    # ВАЗ-2101 старой зелёной расцветки из assets/models/VAZ_2101
+    # (tool/build_vaz2101_glb.py green: атласы кузова и стекла зашиты
+    # в GLB, JPEG-сжатие). Голубой вариант (vaz2101.glb) убран из игры
+    # по требованию игрока — файл остаётся на диске, пересобирается скриптом.
+    - assets/models/traffic/vaz2101_green.glb
+    # Старый Chevrolet (tool/build_chevrolet_glb.py: атлас Tex_1.jpg
+    # зашит в GLB, JPEG-сжатие; морда в +Z, длина 4.8 м).
+    - assets/models/traffic/chevrolet.glb
+    # Новый полицейский интерцептор (tool/build_police_new_glb.py:
+    # 156K полигонов, 18 примитивов, текстуры зашиты в GLB; морда в +Z,
+    # длина 5.0 м).
+    - assets/models/traffic/police_interceptor.glb
+    # Школьный автобус (tool/build_school_bus_glb.py: 58K полигонов,
+    # 11 примитивов, текстуры зашиты в GLB; морда в +Z, длина 11.7 м).
+    - assets/models/traffic/school_bus.glb
     - assets/models/traffic/police.obj
     - assets/models/traffic/police.mtl
     - assets/models/traffic/uaz_baked.obj
@@ -93,6 +120,15 @@ flutter:
     # Модели персонажей (Eva — игрок, Man — пешеходы), подготовлены скриптом
     # tool/process_character_models.py: OBJ+MTL+текстуры в одном каталоге.
     - assets/characters/
+    # Скинованный пешеход man2.glb (скелет + клип «Running» + текстура
+    # светлого костюма зашиты внутрь; рендерит flame_3d сам).
+    - assets/man2/man2.glb
+    # Скинованный персонаж EVA (скелет + клип «Running» + текстуры зашиты
+    # внутрь; рендерит flame_3d сам, как и man2.glb).
+    - assets/Eva Navarro 3D Animated Model/EVA_RUN.glb
+    # Второй скинованный пешеход (девушка Juliet: скелет + клип «Running» +
+    # текстуры зашиты внутрь). Смешивается с man2.glb случайным образом.
+    - assets/girl/girl.glb
     # Клип бега EVA из GLB (tool/extract_eva_run.py): углы pivot'ов + подскок.
     - assets/data/
     # Процедурные звуки (генерируются скриптом tool/gen_sounds.dart).

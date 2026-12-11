@@ -272,5 +272,9 @@ ModelComponent из загруженной модели, колёса/колпа
 
 <img src="GTA_7_gars.png" alt="Preview" width="90%">
 
+Сильно продвинулся в 3D<br>
+
+<img src="bus.png" alt="Preview" width="90%">
+
 
 

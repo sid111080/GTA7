@@ -22,6 +22,7 @@ class CarModelSpec {
     required this.shadowSize,
     this.ownWheels = false,
     this.textured = false,
+    this.glb = false,
   });
 
   final String name;
@@ -43,6 +44,11 @@ class CarModelSpec {
   /// текстуры не грузит, поэтому кузов идёт через [loadTexturedCarModel]
   /// (albedoTexture поверх Surface'ов в порядке usemtl).
   final bool textured;
+
+  /// Файл — GLB с зашитыми текстурами (tool/build_vaz2101_glb.py): грузится
+  /// ModelParser-ом, после чего albedo-текстуры переводятся sRGB -> linear
+  /// (как у скинованных персонажей, иначе кузов пересвечен).
+  final bool glb;
 }
 
 /// ZIL аварийной службы: модель `assets/models/ZIL_emergency/` с текстурами,
@@ -69,11 +75,22 @@ final CarModelSpec tankerTruck = CarModelSpec(
   ownWheels: true,
 );
 
-/// ВАЗ «Жигули»: седан 3.9×1.6×1.3 м, серый. Детализированная модель из
-/// `assets/models/traffic/` (морда в +Z, собственные колёса).
-final CarModelSpec vaz = CarModelSpec(
-  name: 'ВАЗ «Жигули»',
-  objFile: 'traffic/vaz.obj',
+/// ВАЗ-2101 «Жигули» старой зелёной расцветки («vazold», текстурный атлас
+/// 4566d910... + штатные стёкла 3dfcf7c5...) — единственный ВАЗ в игре
+/// (голубой вариант убран по требованию игрока; его GLB пересобирается
+/// командой tool/build_vaz2101_glb.py blue, если снова понадобится).
+/// Седан 4.0×1.6×1.33 м. Текстурный GLB собран скриптом
+/// tool/build_vaz2101_glb.py (вариант green): атласы кузова и стёкол зашиты
+/// внутрь (JPEG), рендерит flame_3d сам (тот же пайплайн, что у girl.glb).
+/// Запечённый в цвета граней OBJ-вариант (tool/bake_vaz2101.py) давал
+/// лоскутный кузов — centroid UV большой грани попадает в соседний остров
+/// атласа — поэтому отказались от него. Морда в +Z (тот же знак, что у
+/// физики: forward = (sin h, cos h)) — прежний vaz.obj имел перевёрнутую
+/// морду, поэтому машина ехала «назад». Собственные колёса в геометрии.
+final CarModelSpec vazGreen = CarModelSpec(
+  name: 'ВАЗ-2101 «Жигули» (зелёная)',
+  objFile: 'traffic/vaz2101_green.glb',
+  glb: true,
   wheelPositions: const <Vector3>[],
   shadowSize: Vector3(1.7, 0.02, 4.0),
   ownWheels: true,
@@ -150,16 +167,70 @@ final CarModelSpec mustang = CarModelSpec(
   ownWheels: true,
 );
 
+/// Старый Chevrolet — полный американский седан конца 1960-х с патинированной
+/// зелёной краской и ржавчиной. Источник `assets/models/chevrolet/chevrolet.obj`
+/// (атлас Tex_1.jpg 2048², группа Material_683; плоскостная тень Plane001
+/// исключена — у машин в игре свои тени). В источнике модель лежала вдоль X
+/// (морда в +X — проверено рендером tool/render_cars_check.py); GLB собран
+/// скриптом tool/build_chevrolet_glb.py: поворот вокруг Y так, что морда
+/// смотрит в +Z (тот же знак, что у физики: forward = (sin h, cos h)),
+/// длина нормализована в 4.8 м, JPEG-текстура зашита внутрь.
+final CarModelSpec chevrolet = CarModelSpec(
+  name: 'Chevrolet',
+  objFile: 'traffic/chevrolet.glb',
+  glb: true,
+  wheelPositions: const <Vector3>[],
+  shadowSize: Vector3(2.0, 0.02, 4.8),
+  ownWheels: true,
+);
+
+/// Новый полицейский интерцептор — детализированная модель из
+/// `assets/models/police/police.obj` (1.32M полигонов, 36 материалов:
+/// атлас кузова, надписи POLICE/RESCUE, сине-красная мигалка, толкачик).
+/// GLB собран скриптом tool/build_police_new_glb.py: pymeshlab-децимация
+/// до ~156K полигонов, plain-материалы склеены по Kd (18 примитивов),
+/// поворот вокруг Y так, что морда смотрит в +Z (в источнике морда была
+/// в +X — проверено рендером: фары и мигалка видны с +X), длина 5.0 м,
+/// Kd из MTL переведён sRGB -> linear (шейдер альбедо линейный, как у
+/// остальных машин).
+final CarModelSpec policeInterceptor = CarModelSpec(
+  name: 'Police Interceptor',
+  objFile: 'traffic/police_interceptor.glb',
+  glb: true,
+  wheelPositions: const <Vector3>[],
+  shadowSize: Vector3(2.0, 0.02, 5.0),
+  ownWheels: true,
+);
+
+/// Школьный автобус — детализированная модель из
+/// `assets/models/school_bus/school_bus.obj` (58K полигонов, 12 материалов:
+/// атлас кузова 4096² с надписями WEST LAKE HIGH SCHOOL / STOP / SCHOOL BUS,
+/// колёса, интерьер, фары, номерной знак). GLB собран скриптом
+/// tool/build_school_bus_glb.py: децимация не потребовалась, морда была
+/// уже в +Z (габариты 3.02×2.76×11.67 м — модель в метрах), низ опущен
+/// на y=0, Kd из MTL переведён sRGB -> linear.
+final CarModelSpec schoolBus = CarModelSpec(
+  name: 'School Bus',
+  objFile: 'traffic/school_bus.glb',
+  glb: true,
+  wheelPositions: const <Vector3>[],
+  shadowSize: Vector3(2.5, 0.02, 11.5),
+  ownWheels: true,
+);
+
 /// Все доступные модели машин.
 final List<CarModelSpec> carModels = <CarModelSpec>[
   emergencyVehicle,
   tankerTruck,
-  vaz,
   police,
   uaz,
   firetruck,
   moskvitch,
   mustang,
+  vazGreen,
+  chevrolet,
+  policeInterceptor,
+  schoolBus,
 ];
 // ГАЗ-21 «Волга» пока отсутствует: исходник в assets/models/VOLGA — два
 // меша 20×20×10 м (фон + перекошенный кузов), годного кузова в нём нет.

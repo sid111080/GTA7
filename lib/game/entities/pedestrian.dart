@@ -2,12 +2,14 @@ import 'dart:math';
 
 import 'package:flame_3d/components.dart';
 import 'package:flame_3d/game.dart';
+import 'package:flame_3d/model.dart';
 import 'package:flame_3d/resources.dart';
 import 'package:flutter/material.dart' show Color;
 
 import '../world/city_map.dart';
 import '../world/character_model.dart';
 import '../world/facade.dart' show srgbToLinear;
+import '../world/skinned_character.dart';
 import 'car.dart';
 import 'eva_run_clip.dart';
 
@@ -120,9 +122,12 @@ class Pedestrian extends Component3D {
     Mesh? model,
     List<CharacterPart>? parts,
     EvaRunClip? clip,
+    Model? skinned,
   }) {
-    final double bx = city.blockCenters[rng.nextInt(city.blockCenters.length)];
-    final double bz = city.blockCenters[rng.nextInt(city.blockCenters.length)];
+    final double bx =
+        city.blockCenters[rng.nextInt(city.blockCenters.length)];
+    final double bz =
+        city.blockCenters[rng.nextInt(city.blockCenters.length)];
     return Pedestrian._(
       city: city,
       cars: cars,
@@ -135,6 +140,7 @@ class Pedestrian extends Component3D {
       parts: parts,
       clip: clip,
       phase: rng.nextDouble() * 6.283,
+      skinned: skinned,
     );
   }
 
@@ -150,13 +156,36 @@ class Pedestrian extends Component3D {
     List<CharacterPart>? parts,
     EvaRunClip? clip,
     double phase = 0,
+    Model? skinned,
   }) : _ringR = _ringRadius(city),
        super(position: Vector3.zero()) {
     // Приватное именованное поле нельзя инициализировать формалом this._t —
     // присваиваем в теле конструктора.
     _t = t;
 
-    if (parts != null) {
+    if (skinned != null) {
+      // Скинованный man2.glb: анимацию «Running» (скелет 70 суставов) играет
+      // сам flame_3d — руки бегают естественно прижатыми к телу, текстура
+      // светлого костюма зашита в GLB. Единицы GLB — сантиметры (рост 250),
+      // масштаб 0.007 -> 1.75 м. У каждого пешехода своя фаза клипа.
+      final character = SkinnedModel(
+        model: skinned,
+        animationName: 'Running',
+        phase: phase,
+        scale: Vector3.all(0.007),
+      );
+      _skinnedModel = character;
+      // Контейнер доворачивает модель на -90° вокруг Y: в GLB узел mesh
+      // повёрнут на +90° вокруг Y, а персонаж в покое смотрит вдоль -Z его
+      // локальных осей — вместе даёт «лицом назад» при +90°. Проверено в
+      // игре: при -90° пешеход бежит лицом по ходу движения.
+      final flip = _LimbPivot(
+        rotation: Quaternion.axisAngle(Vector3(0, 1, 0), -pi / 2),
+      );
+      flip.add(character);
+      _bodyPivot = _LimbPivot(children: <Component3D>[flip]);
+      _isSkinned = true;
+    } else if (parts != null) {
       // Разбитая модель Man: туловище + 4 конечности на pivot'ах, клип
       // «Hip Hop Dancing» из assets/Man/man_animation.glb (_applyDance).
       // Контейнер разворачивает модель на 180° вокруг Y (как у игрока: в
@@ -164,8 +193,6 @@ class Pedestrian extends Component3D {
       // (извлечены со знаком для root-контейнера 180°) совпадают.
       _danceClip = clip;
       _dancePhase = phase;
-      // ignore: avoid_print
-      print('[dbg] ped parts model, parts=${parts.map((p) => p.name).toList()}');
       final flip = _LimbPivot(
         rotation: Quaternion.axisAngle(Vector3(0, 1, 0), pi),
       );
@@ -291,6 +318,15 @@ class Pedestrian extends Component3D {
   /// примитивов (pivot'ы конечностей выше). У модели нет рига, поэтому шаг —
   /// подскок тела, а не качание конечностей.
   Component3D? _meshBody;
+
+  /// Пешеход отрисовывается скинованным GLB (анимацию играет flame_3d) —
+  /// тогда процедурные позы и pivot-клипы выключены.
+  bool _isSkinned = false;
+
+  /// Скинованный персонаж (man2.glb или girl.glb): при сбивании часы клипа
+  /// замораживаются ([SkinnedModel.rate] = 0), иначе скелет продолжал бы
+  /// бежать «на месте» лёжа на земле.
+  SkinnedModel? _skinnedModel;
 
   // --- Танцевальная анимация (parts-модель Man) ---------------------------
 
@@ -541,6 +577,13 @@ class Pedestrian extends Component3D {
     _knockZ = nz * _knockImpulse;
     // Разворачиваемся «лицом» от машины — падать будем в сторону от неё.
     rotation.setAxisAngle(Vector3(0, 1, 0), atan2(nx, nz));
+    // Заморозка клипа «Running»: сбитый пешеход замирает в позе падения,
+    // а не бежит ногами, лёжа на земле (SkinnedModel — отдельный компонент
+    // и продолжал бы обновляться сам, пока жив).
+    final skinnedModel = _skinnedModel;
+    if (skinnedModel != null) {
+      skinnedModel.rate = 0;
+    }
     _state = _PedState.hit;
     _stateTimer = _hitDuration;
     _fallAngle = 0;
@@ -604,6 +647,9 @@ class Pedestrian extends Component3D {
   /// Поза ходьбы: у примитивной фигуры руки и ноги покачиваются в противофазе
   /// вокруг оси X; у загруженной модели Man (без рига) — лёгкий подскок тела.
   void _applyWalkPose() {
+    if (_isSkinned) {
+      return; // позу задаёт скиннинг GLB (анимация «Running»)
+    }
     if (_limbPivots.isNotEmpty) {
       return; // позу задаёт танцевальный клип (_applyDance)
     }
@@ -625,7 +671,7 @@ class Pedestrian extends Component3D {
   /// на 180° (тот же, что у клипа EVA), фаза у каждого пешехода своя.
   void _applyDance(double dt) {
     final clip = _danceClip;
-    if (clip == null || _limbPivots.isEmpty) {
+    if (_isSkinned || clip == null || _limbPivots.isEmpty) {
       return;
     }
     _danceTime += dt;
