@@ -280,6 +280,10 @@ ModelComponent из загруженной модели, колёса/колпа
 
 <img src="gta7_new_cars.png" alt="Preview" width="90%">
 
+Еще овые тачки<br>
+
+<img src="gta7_new_cars2.png" alt="Preview" width="90%">
+
 
 
 

@@ -105,6 +105,122 @@ def weld_corners(P, UV=None):
     return Vw, F, UW
 
 
+
+BODY_ATLAS = '2087b8b0-3e80-4b8b-98ec-f5e95d05803f'
+ORANGE_ATLASES = ('2087b8b0-3e80-4b8b-98ec-f5e95d05803f',
+                  '5192f28e-2400-4777-8b9c-96c15b23e638')
+_TEX_CACHE = {}
+
+
+def _rgb2hsv(rgb):
+    r, g, b = rgb[..., 0], rgb[..., 1], rgb[..., 2]
+    mx = rgb.max(-1)
+    mn = rgb.min(-1)
+    d = mx - mn
+    h = np.zeros_like(mx)
+    m = d > 1e-6
+    i = m & (mx == r)
+    h[i] = ((g - b)[i] / d[i]) % 6
+    i = m & (mx == g) & (mx != r)
+    h[i] = (b - r)[i] / d[i] + 2
+    i = m & (mx == b) & (mx != r) & (mx != g)
+    h[i] = (r - g)[i] / d[i] + 4
+    h *= 60.0
+    s = np.where(mx > 1e-6, d / np.maximum(mx, 1e-6), 0.0)
+    return h, s, mx
+
+
+def _hsv2rgb(h, s, v):
+    c = v * s
+    hp = np.clip(h, 0, 359.999) / 60.0
+    x = c * (1 - np.abs(hp % 2 - 1))
+    z = np.zeros_like(hp)
+    sec = np.floor(hp).astype(int) % 6
+    r = np.select([sec == 0, sec == 1, sec == 2, sec == 3, sec == 4],
+                  [c, x, z, z, x], default=c)
+    g = np.select([sec == 0, sec == 1, sec == 2, sec == 3, sec == 4],
+                  [x, c, c, x, z], default=z)
+    b = np.select([sec == 0, sec == 1, sec == 2, sec == 3, sec == 4],
+                  [z, z, x, c, c], default=x)
+    m0 = v - c
+    return np.stack([r + m0, g + m0, b + m0], -1)
+
+
+def recolor_brown(rgb, seed=7):
+    """Оранжевый кузов -> коричневый (требование игрока 12 дек 2026).
+
+    По Hue: оранжевые/янтарные пиксели (12-55 град, S>0.28, V>0.12)
+    уходят в красно-коричневый (H-8 град, S*0.85, V*0.58). Хром/зелень/
+    стёкла/серые диски не затрагиваются. Детерминирован (seed не влияет
+    на сам перекрас — только на грязь ниже).
+    """
+    h, s, v = _rgb2hsv(rgb)
+    orange = (h >= 12) & (h <= 55) & (s > 0.28) & (v > 0.12)
+    h2 = h.copy()
+    s2 = s.copy()
+    v2 = v.copy()
+    h2[orange] = np.clip(h[orange] - 8.0, 4.0, 60.0)
+    s2[orange] = s[orange] * 0.85
+    v2[orange] = v[orange] * 0.58
+    return np.clip(_hsv2rgb(h2, s2, v2), 0, 1)
+
+
+def add_grime(rgb, amount=1.0, seed=9):
+    """Грязь «более чем у Волги»: тёмная грязь + пыль + потёки.
+
+    Мультиоктавенная шумовая маска (до ~55% покрытия при amount=1),
+    вертикальные потёки с крыши и мелкая пыль-крапинка.
+    """
+    rng = np.random.default_rng(seed)
+    H, W = rgb.shape[:2]
+
+    def octave(cells, amp):
+        small = (rng.random((cells, cells)) * 255).astype(np.uint8)
+        big = np.asarray(
+            Image.fromarray(small).resize((W, H), Image.BILINEAR),
+            np.float32) / 255.0
+        return (big - 0.5) * amp
+
+    noise = octave(6, 0.7) + octave(17, 0.45) + octave(47, 0.25)
+    mud = np.array([0.17, 0.13, 0.09], np.float32)   # сырая тёмная грязь
+    dust = np.array([0.45, 0.37, 0.26], np.float32)  # сухая пыль
+    m = np.clip(noise * 1.7 - 0.06, 0, 0.55) * amount
+    dry = np.clip(noise * 1.1 + 0.15, 0, 1)[..., None]
+    gcol = mud[None, None, :] * (1 - dry * 0.5) + dust[None, None, :] * (dry * 0.5)
+    out = rgb * (1 - m[..., None]) + gcol * m[..., None]
+    cols = (rng.random((max(W // 20, 8), 1)) * 255).astype(np.uint8)
+    streak = np.asarray(
+        Image.fromarray(cols).resize((W, H), Image.BILINEAR),
+        np.float32) / 255.0
+    ygrad = np.linspace(0.15, 1.0, H, dtype=np.float32)[:, None]
+    sm = np.clip(streak - 0.52, 0, 1) * 1.8 * ygrad * 0.45 * amount
+    out *= (1.0 - sm[..., None] * 0.35)
+    speck = (rng.random((H, W)) > 0.996).astype(np.float32)
+    out += speck[..., None] * 0.10 * amount
+    return np.clip(out, 0, 1)
+
+
+def processed_texture(name):
+    """Загруженный+обработанный атлас: даунскейл<=2048, оранжевый->коричневый,
+    грязь на кузовном. Кэшируется (используется и GLB, и render_check)."""
+    if name in _TEX_CACHE:
+        return _TEX_CACHE[name]
+    im = Image.open(os.path.join(DIR, name))
+    if max(im.size) > 2048:
+        im = im.resize((2048, 2048), Image.LANCZOS)
+    alpha = im.getchannel('A') if im.mode == 'RGBA' else None
+    rgb = np.asarray(im.convert('RGB'), np.float32) / 255.0
+    if name.startswith(ORANGE_ATLASES):
+        rgb = recolor_brown(rgb)
+    if name.startswith(BODY_ATLAS):
+        rgb = add_grime(rgb, amount=1.0)
+    out = Image.fromarray((rgb * 255).astype(np.uint8), 'RGB')
+    if alpha is not None:
+        out.putalpha(alpha)
+    _TEX_CACHE[name] = out
+    return out
+
+
 def main():
     t0 = time.time()
     kd, maps = parse_mtl()
@@ -187,11 +303,7 @@ def write_glb(groups):
 
     def get_tex(name):
         if name not in tex_index:
-            im = Image.open(os.path.join(DIR, name))
-            # 4096²-атласы этой модели избыточны для 4-метровой машины
-            # (остальные автопайплайны — 2048²): даунскейл экономит ~30 МБ.
-            if max(im.size) > 2048:
-                im = im.resize((2048, 2048), Image.LANCZOS)
+            im = processed_texture(name)
             alpha = im.getchannel('A') if im.mode == 'RGBA' else None
             opaque = alpha is None or np.asarray(alpha).min() >= 250
             if opaque:
@@ -321,7 +433,7 @@ def render_check(groups):
             shade = np.clip(N[vis] @ light, 0.15, 1.0)
             if g['tex'] is not None:
                 a = np.asarray(
-                    Image.open(os.path.join(DIR, g['tex'])).convert('RGB'),
+                    processed_texture(g['tex']).convert('RGB'),
                     np.float32) / 255.0
                 uvc = g['UV'][Fv].mean(1) % 1.0
                 uvc[:, 1] = 1.0 - uvc[:, 1]  # OBJ origin снизу -> строка png

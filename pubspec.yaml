@@ -166,6 +166,9 @@ flutter:
     # Второй скинованный пешеход (девушка Juliet: скелет + клип «Running» +
     # текстуры зашиты внутрь). Смешивается с man2.glb случайным образом.
     - assets/girl/girl.glb
+    # Главный герой MIA (тот же конвейер Animate3D: скелет 70 суставов +
+    # клип «Running» + 13 PNG-атласов зашиты внутрь; рендерит flame_3d сам).
+    - assets/MIA/MIA.glb
     # Клип бега EVA из GLB (tool/extract_eva_run.py): углы pivot'ов + подскок.
     - assets/data/
     # Процедурные звуки (генерируются скриптом tool/gen_sounds.dart).

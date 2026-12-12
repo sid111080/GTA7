@@ -203,15 +203,19 @@ class MoscowGame extends FlameGame3D<World3D, FollowCamera3D>
       }
     }
     _createCars(bodyModels);
-    // Модели персонажей: Eva — главному герою; Man — пешеходам.
-    // Загружаются до сборки мира (пешеходы получают меш Man в конструкторе).
-    // EVA — скинованный EVA_RUN.glb (настоящий скелетный клип «Running» +
-    // текстуры зашиты внутрь); разбитый OBJ + JSON-клип — запасной вариант,
-    // если GLB не распарсился.
+    // Модели персонажей: MIA — главному герою; EVA, girl, man2 — массовке.
+    // Загружаются до сборки мира (пешеходы получают меш в конструкторе).
+    // MIA — скинованный MIA.glb (конвейер Animate3D: скелет 70 суставов +
+    // клип «Running» + 13 PNG-атласов зашиты внутрь); EVA_RUN.glb — запасной
+    // герой и с 12 дек 2026 пешеход массовки; разбитый OBJ + JSON-клип —
+    // крайний вариант, если GLB не распарсился.
+    final miaSkin = await loadSkinnedCharacter('MIA/MIA.glb');
     final evaSkin = await loadSkinnedCharacter(
       'Eva Navarro 3D Animated Model/EVA_RUN.glb',
     );
-    if (evaSkin != null) {
+    if (miaSkin != null) {
+      player.setSkinnedModel(miaSkin);
+    } else if (evaSkin != null) {
       player.setSkinnedModel(evaSkin);
     } else {
       final evaParts = await loadCharacterParts('eva');
@@ -234,7 +238,7 @@ class MoscowGame extends FlameGame3D<World3D, FollowCamera3D>
     // Animate3D: AuxScene, mesh +90° по Y, рост 250 единиц). Если GLB
     // не распарсился, пешеходы просто остаются на man2.
     final girlSkin = await loadSkinnedCharacter('girl/girl.glb');
-    _buildWorld(textures, manParts, manDance, manSkin, girlSkin);
+    _buildWorld(textures, manParts, manDance, manSkin, girlSkin, evaSkin);
     // Звук грузится последним и не роняет игру при отсутствии аудио.
     await sound.load();
     worldReady = true;
@@ -252,10 +256,10 @@ class MoscowGame extends FlameGame3D<World3D, FollowCamera3D>
 
     // Парковка у стартовой позиции (центровые улицы x=0 / z=0) + случайные
     // «тайники» в городе. По требованию игрока Mustang, ZIL, Chevrolet, вся
-    // полиция (Polara, интерцептор, «буханка», пикап), а также УАЗ, автобус,
+    // полиция (Polara, интерцептор, пикап), а также УАЗ, автобус,
     // Kenworth, Buick и AMC AMX уезжают в СЛУЧАЙНЫЕ места города — их нужно
     // найти и на них погонять; у спавна остаются Москвич, зелёная ВАЗ,
-    // VAZ-2013, VAZ-2107 и Niva.
+    // VAZ-2013, VAZ-2107, Niva и «буханка» (вернулась 12 дек 2026).
     // Случайное место: улица из сетки ±26/±52/±78, вдоль неё прижат к краю
     // проезжей части (±2 от центра улицы), вдоль — середина между двумя
     // перекрёстками (|координата|>=20, чтобы не у спавна). Маршруты трафика
@@ -294,7 +298,6 @@ class MoscowGame extends FlameGame3D<World3D, FollowCamera3D>
     final zilSpot = randomCitySpot();
     final polaraSpot = randomCitySpot();
     final interceptorSpot = randomCitySpot();
-    final uaz452Spot = randomCitySpot();
     final pickupSpot = randomCitySpot();
     final uazSpot = randomCitySpot();
     final busSpot = randomCitySpot();
@@ -336,13 +339,13 @@ class MoscowGame extends FlameGame3D<World3D, FollowCamera3D>
       // мордью к спавну (heading 0 = +Z), кузов z∈[-5.4,-0.6] — пара
       // смотрит на спавн с двух сторон улицы, зазор между кузовми ~1.7 м.
       carFor(carModels[19], position: Vector3(-1.5, 0, -3), heading: 0),
-      // Военный бензовоз (8.0 м) — ВРЕМЕННАЯ парковка у старта «для
-      // проверки» новой GLB (по требованию игрока 12 дек 2026): левая
-      // сторона проспекта южнее Волги (-1.5, -12), мордью к спавну
-      // (heading 0 = +Z), кузов z∈[-16,-8]: до Волги 2.6 м, до кольца
-      // трафика z=-26 — 10 м. Экземпляр в трафике (carFor создаёт новый
-      // Car на вызов) остаётся — тот же приём, что у зелёной ВАЗ.
-      carFor(carModels[1], position: Vector3(-1.5, 0, -12), heading: 0),
+      // УАЗ-452 «Буханка» police (белый фургон с маячком, 4.47 м) — по
+      // требованию игрока 12 дек 2026 вернулась со «тайника» на стартовую
+      // линию: встала на место ушедшего бензовота (-1.5, -12), мордью к
+      // спавну (heading 0 = +Z), кузов z∈[-14.2,-9.8]: до Волги 4.4 м,
+      // до кольца трафика z=-26 — 11.8 м. Бензовоз оставлен только в
+      // трафике (экземпляр создаётся в цикле трафика).
+      carFor(carModels[12], position: Vector3(-1.5, 0, -12), heading: 0),
       // Новый полицейский интерцептор (156K полигонов, мигалка, надписи
       // POLICE) — по требованию игрока СЛУЧАЙНОЕ место в городе (вместо
       // постоянного (-104,104)): найти и погонять.
@@ -355,11 +358,6 @@ class MoscowGame extends FlameGame3D<World3D, FollowCamera3D>
       // AMC AMX 1968 (тёмно-зелёный fastback с патиной, 4.16 м) — по
       // требованию игрока убран со старта в СЛУЧАЙНОЕ место города.
       carFor(carModels[11], position: amxSpot.pos, heading: amxSpot.heading),
-      // УАЗ-452 «Буханка» police (белый фургон с маячком, 4.47 м) — по
-      // требованию игрока СЛУЧАЙНОЕ место в городе (вместо прежней стоянки
-      // у спавна (-1.5,-4)): найти и погонять.
-      carFor(carModels[12],
-          position: uaz452Spot.pos, heading: uaz452Spot.heading),
       // Стилизованный полицейский пикап (5.0 м, POLICE, красные колпаки) —
       // по требованию игрока СЛУЧАЙНОЕ место в городе (вместо прежней
       // стоянки у спавна (-1.5,4)): найти и погонять.
@@ -415,8 +413,8 @@ class MoscowGame extends FlameGame3D<World3D, FollowCamera3D>
 
   /// Собирает статичную геометрию города, игрока, машины и освещение в мире.
   /// [manSkin] — скинованный man2.glb для пешеходов; [girlSkin] — второй
-  /// скинованный пешеход (girl.glb), чередуется с man2 случайно;
-  /// [manParts]/[manDance] —
+  /// скинованный пешеход (girl.glb); [evaSkin] — EVA (EVA_RUN.glb) с 12 дек
+  /// 2026 в массовке — третий тип пешеходов; [manParts]/[manDance] —
   /// запасной OBJ-путь (null skin — пешеходы из примитивов/частей).
   void _buildWorld(
     List<Texture> facadeTextures,
@@ -424,6 +422,7 @@ class MoscowGame extends FlameGame3D<World3D, FollowCamera3D>
     EvaRunClip? manDance,
     Model? manSkin,
     Model? girlSkin,
+    Model? evaSkin,
   ) {
     final components = <Component3D>[];
     final side = mapSide;
@@ -519,16 +518,21 @@ class MoscowGame extends FlameGame3D<World3D, FollowCamera3D>
     // пешеходов тоже больше (48 вместо 16).
     final pedRng = Random(42);
     pedestrians = <Pedestrian>[
-      for (var i = 0; i < 48; i++)
+      for (final roll in List.generate(48, (_) => pedRng.nextDouble()))
         Pedestrian.random(
           city: city,
           cars: cars,
           rng: pedRng,
           parts: manParts,
           clip: manDance,
-          // Второй тип пешехода — девушка (girl.glb); чередование
-          // случайное (50/50), при провале загрузки остаётся man2.
-          skinned: girlSkin != null && pedRng.nextBool() ? girlSkin : manSkin,
+          // Три типа пешеходов: EVA (в массовке с 12 дек 2026), девушка
+          // (girl.glb), man2 — выбор случайный ~1/3 каждый; при провале
+          // загрузки остаются остальные типы / man2.
+          skinned: roll < 0.34 && evaSkin != null
+              ? evaSkin
+              : roll < 0.67 && girlSkin != null
+                  ? girlSkin
+                  : manSkin,
         ),
     ];
     for (final ped in pedestrians) {
