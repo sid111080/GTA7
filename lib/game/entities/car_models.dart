@@ -64,14 +64,19 @@ final CarModelSpec emergencyVehicle = CarModelSpec(
   ownWheels: true,
 );
 
-/// Военный бензовоз: 8.5×3.5×3.0 м, тёмно-оливковый, цистерна за кабиной.
-/// Детализированная модель из `assets/models/traffic/` (морда в +Z,
-/// собственные колёса).
+/// Военный бензовоз: 8.0×3.3×2.9 м, оливковая кабина, ржавая цистерна.
+/// С 12 дек 2026 — новая модель `assets/models/Benzovoz/Benzovoz.obj`
+/// (28 256 треугольников, 5 атласов: 4 непрозрачных → JPEG, 1 с альфой →
+/// PNG): GLB собран tool/build_benzovoz_glb.py, длина нормализована в
+/// 8.0 м (модель была уже ~в метрах), морда была уже в +Z, низ опущен на
+/// y=0. Собственные колёса. (Старая traffic/tanker.obj больше не
+/// используется.)
 final CarModelSpec tankerTruck = CarModelSpec(
   name: 'Военный бензовоз',
-  objFile: 'traffic/tanker.obj',
+  objFile: 'traffic/benzovoz.glb',
+  glb: true,
   wheelPositions: const <Vector3>[],
-  shadowSize: Vector3(2.8, 0.02, 8.5),
+  shadowSize: Vector3(3.3, 0.02, 8.0),
   ownWheels: true,
 );
 
@@ -155,13 +160,16 @@ final CarModelSpec moskvitch = CarModelSpec(
 
 /// Ford Mustang GT fastback (1969): 4813×1870×1340 мм — каталожная модель
 /// из `assets/models/Ford Mustang /model.obj`, нормализованная скриптом
-/// tool/process_mustang.py (децимация 722k -> 79k граней, игровые
-/// координаты). Цвета как в источнике, без текстур («без скинов»): кузов
-/// чёрный, бамперы/решётка/диски хромированные, фары белые, задние фонари
-/// красные, шины чёрные. Собственные колёса в геометрии.
+/// tool/process_mustang.py (децимация 722k -> 79k граней). По требованию
+/// игрока кузов ЖЁЛТЫЙ и состаренный «в стиле Chevrolet»: GLB собран
+/// tool/build_mustang_glb.py — запечённая жёлтая патина (выцветание,
+/// грунт, грязь, ржавчина) на оба материала кузова (645e6619 + 2d0ead31,
+/// бокс-проекция UV), остальное как было: хром 0.83, фары белые с
+/// эмиссией, стёкла, салон, чёрные шины. Собственные колёса в геометрии.
 final CarModelSpec mustang = CarModelSpec(
   name: 'Ford Mustang',
-  objFile: 'traffic/mustang2.obj',
+  objFile: 'traffic/mustang.glb',
+  glb: true,
   wheelPositions: const <Vector3>[],
   shadowSize: Vector3(1.9, 0.02, 4.8),
   ownWheels: true,
@@ -272,6 +280,110 @@ final CarModelSpec policeCarStylized = CarModelSpec(
   ownWheels: true,
 );
 
+/// Грузовик Kenworth 900 6×6 — классический американский самосвал: тёмно-
+/// бордовый кузов, хромированные выхлопные трубы, брезентовый тент. Источник
+/// `assets/models/Kenworth/Kenworth.obj` (73 460 треугольников, 15
+/// материалов: 8 текстурных атласов — все непрозрачные, до 4096² → JPEG;
+/// 7 plain-Kd — стёкла кабины, зеркала, кузов, днище, фары). Модель была
+/// увеличена ×1.47 (длина 10.86 м при реальной ~7.4) — GLB собран
+/// tool/build_kenworth_glb.py: длина нормализована в 7.4 м, морда была уже
+/// в +Z, низ опущен на y=0, Kd переведён sRGB -> linear (как у
+/// police_interceptor). UV текстурных материалов лежат в [0,1] — тайлинга
+/// нет, сэмплер CLAMP.
+final CarModelSpec kenworth = CarModelSpec(
+  name: 'Kenworth 900 6×6',
+  objFile: 'traffic/kenworth.glb',
+  glb: true,
+  wheelPositions: const <Vector3>[],
+  shadowSize: Vector3(2.4, 0.02, 7.5),
+  ownWheels: true,
+);
+
+/// VAZ-2013 — классический зелёный седан (в источнике подписан VAZ-2013:
+/// двойные круглые фары, хромированная решётка и бамперы). Источник
+/// `assets/models/VAZ-2013 /VAZ-2013.obj` (в имени каталога пробел на
+/// конце!), 213 850 треугольников, 5 текстурных атласов 4096² — все
+/// непрозрачные → JPEG. Модель была в сантиметрах (длина 409 юнитов) — GLB
+/// собран tool/build_vaz2013_glb.py: длина нормализована в 4.2 м, морда
+/// была уже в +Z, низ опущен на y=0. UV лежат в [0,1] — тайлинга нет.
+final CarModelSpec vaz2013 = CarModelSpec(
+  name: 'VAZ-2013',
+  objFile: 'traffic/vaz2013.glb',
+  glb: true,
+  wheelPositions: const <Vector3>[],
+  shadowSize: Vector3(1.8, 0.02, 4.3),
+  ownWheels: true,
+);
+
+/// ГАЗ-24 «Волга» — золотисто-коричневый седан (прямоугольная решётка,
+/// круглые фары, хром). Источник `assets/models/GAZ_24_Volga/GAZ_24_Volga.obj`
+/// (10 824 треугольника, 2 непрозрачных атласа 2048²/256² → JPEG). Модель
+/// была отцентрована в нуле (длина ~196.7 юнитов вдоль Z) — GLB собран
+/// tool/build_gaz24_glb.py: длина нормализована реальной 4.79 м, морда была
+/// уже в +Z, низ опущен на y=0. UV в [0,1] — тайлинга нет.
+final CarModelSpec volga24 = CarModelSpec(
+  name: 'ГАЗ-24 Волга',
+  objFile: 'traffic/volga24.glb',
+  glb: true,
+  wheelPositions: const <Vector3>[],
+  shadowSize: Vector3(1.9, 0.02, 4.9),
+  ownWheels: true,
+);
+
+/// VAZ-2107 — классический красный седан (прямоугольные фары, хром-решётка
+/// и бамперы, тёмное стекло). Источник `assets/models/VAZ-2107/VAZ-2107.obj`
+/// (19 905 треугольников, 6 именованных атласов 2048² — все непрозрачные →
+/// JPEG; стекло уже затемнено в самом Windows.png, тонировка не нужна).
+/// Модель была в сантиметрах (длина 416 юнитов) — GLB собран
+/// tool/build_vaz2107_glb.py: длина нормализована реальной 4.05 м, морда
+/// была уже в +Z, низ опущен на y=0. UV в [0,1] — тайлинга нет.
+final CarModelSpec vaz2107 = CarModelSpec(
+  name: 'VAZ-2107',
+  objFile: 'traffic/vaz2107.glb',
+  glb: true,
+  wheelPositions: const <Vector3>[],
+  shadowSize: Vector3(1.8, 0.02, 4.2),
+  ownWheels: true,
+);
+
+/// Lada Niva 2121 — классический внедорожник тёмно-зелёного цвета.
+/// Источник `assets/models/ Lada_Niva_2121/ Lada_Niva_2121.obj` (имя
+/// каталога и файла с ведущим пробелом!; 33 781 треугольник, 55 plain-Kd
+/// материалов — БЕЗ текстур: кузов тёмно-зелёный, шины/молдинги чёрные,
+/// хром светло-серый, фонари красные). Модель уже в метрах (3.94×2.12×1.69
+/// с учётом зеркал/бамперов), морда была в +X — GLB собран
+/// tool/build_niva_glb.py: поворот вокруг Y так, что морда смотрит в +Z
+/// (как у физики: forward = (sin h, cos h)), низ опущен на y=0, Kd
+/// переведён sRGB -> linear, материалы склеены по точному Kd (55 -> 7
+/// примитивов, каждый ≤20K граней — Uint16 flame_3d).
+final CarModelSpec niva = CarModelSpec(
+  name: 'Lada Niva 2121',
+  objFile: 'traffic/niva.glb',
+  glb: true,
+  wheelPositions: const <Vector3>[],
+  shadowSize: Vector3(2.2, 0.02, 4.0),
+  ownWheels: true,
+);
+
+/// Buick — чёрный классический американский седан 40-х (водопадный
+/// хром-радиатор, «BUICK» на борту). Источник `assets/models/Buick/Buick.obj`
+/// (109 999 треугольников, 19 материалов: 7 текстурных — Metallic
+/// хром/молдинги, CHASSIS днище, tyre/hub_bake колёса, seats салон,
+/// numberplate, textureford.001 приборы; 12 plain-Kd — кузов
+/// paint_black, стёкла Glass чёрные, tail light красные). Модель уже в
+/// метрах (5.93 м), морда была в +Z (фары при z~+2.6) — GLB собран
+/// tool/build_buick_glb.py: длина нормализована реальной 5.4 м, низ
+/// опущен на y=0, текстуры JPEG (непрозрачные)/PNG (с альфой), UV в
+/// [0,1] — тайлинга нет.
+final CarModelSpec buick = CarModelSpec(
+  name: 'Buick',
+  objFile: 'traffic/buick.glb',
+  glb: true,
+  wheelPositions: const <Vector3>[],
+  shadowSize: Vector3(2.1, 0.02, 5.4),
+  ownWheels: true,
+);
+
 /// Все доступные модели машин.
 final List<CarModelSpec> carModels = <CarModelSpec>[
   emergencyVehicle,
@@ -288,6 +400,13 @@ final List<CarModelSpec> carModels = <CarModelSpec>[
   amcAmx,
   uaz452Police,
   policeCarStylized,
+  kenworth,
+  vaz2013,
+  vaz2107,
+  niva,
+  buick,
+  volga24, // новый — в конце списка, индексы существующих машин не сдвигает
 ];
-// ГАЗ-21 «Волга» пока отсутствует: исходник в assets/models/VOLGA — два
-// меша 20×20×10 м (фон + перекошенный кузов), годного кузова в нём нет.
+// Старая ГАЗ-21 «Волга» так и отсутствует: исходник в assets/models/VOLGA —
+// два меша 20×20×10 м (фон + перекошенный кузов), годного кузова в нём нет.
+// Вместо неё добавлена ГАЗ-24 (assets/models/GAZ_24_Volga/, carModels[19]).

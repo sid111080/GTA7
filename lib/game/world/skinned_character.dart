@@ -83,7 +83,10 @@ void linearizeModelTextures(Model model) {
       if (material is SpatialMaterial &&
           material.albedoTexture is ImageTexture) {
         material.albedoTexture = _srgbToLinear(material.albedoTexture as ImageTexture);
-        material.albedoColor = const Color(0xFFFFFFFF);
+        // albedoColor (baseColorFactor из GLB) НЕ сбрасываем: у стёкол
+        // VAZ-2013 в нём зашита затемняющая тонировка (builder умножает
+        // атлас на GLASS_FACTOR через отдельный примитив). У всех прочих
+        // моделей factor белый [1,1,1,1] — поведение не меняется.
         material.metallic = 0.0;
         material.roughness = 0.85;
       }

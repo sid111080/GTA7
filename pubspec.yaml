@@ -111,6 +111,30 @@ flutter:
     # 78K граней, 11 примитивов, 9 атласов JPEG; масштаб ×0.1, морда в +Z,
     # длина 5.0 м; UV тайлены — сдвинуты в [0,1]).
     - assets/models/traffic/police_stylized.glb
+    # Грузовик Kenworth 900 6×6 (tool/build_kenworth_glb.py: текстурный GLB,
+    # длина 7.4 м, морда +Z).
+    - assets/models/traffic/kenworth.glb
+    # VAZ-2013 (tool/build_vaz2013_glb.py: текстурный GLB, длина 4.2 м,
+    # морда +Z; исходный каталог assets/models/VAZ-2013 / с пробелом).
+    - assets/models/traffic/vaz2013.glb
+    # VAZ-2107 (tool/build_vaz2107_glb.py: текстурный GLB, длина 4.05 м,
+    # морда +Z, стекло уже затемнено в Windows.png).
+    - assets/models/traffic/vaz2107.glb
+    # Военный бензовоз (tool/build_benzovoz_glb.py: текстурный GLB, 8.0 м,
+    # морда +Z; исходники в assets/models/Benzovoz/).
+    - assets/models/traffic/benzovoz.glb
+    # ГАЗ-24 Волга (tool/build_gaz24_glb.py: текстурный GLB, длина 4.79 м,
+    # морда +Z; исходники в assets/models/GAZ_24_Volga/).
+    - assets/models/traffic/volga24.glb
+    # Lada Niva 2121 (tool/build_niva_glb.py: plain-Kd GLB без текстур,
+    # морда +Z после поворота; исходники в assets/models/ Lada_Niva_2121/).
+    - assets/models/traffic/niva.glb
+    # Ford Mustang (tool/build_mustang_glb.py: GLB с запечённой жёлтой
+    # патиной кузова, 78.8K граней, морда +Z)
+    - assets/models/traffic/mustang.glb
+    # Buick (tool/build_buick_glb.py: текстурный GLB, чёрный седан
+    # 5.4 м, морда +Z; исходники в assets/models/Buick/).
+    - assets/models/traffic/buick.glb
     - assets/models/traffic/police.obj
     - assets/models/traffic/police.mtl
     - assets/models/traffic/uaz_baked.obj
