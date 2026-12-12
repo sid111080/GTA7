@@ -49,7 +49,7 @@ names = [m.get('name') for m in g['materials']]
 views = [('front(+Z)', np.array([0, 0, 1.0])), ('rear(-Z)', np.array([0, 0, -1.0])),
          ('side(+X)', np.array([1.0, 0, 0])), ('top(+Y)', np.array([0, 1.0, 0]))]
 light = np.array([0.3, 0.8, 0.5]); light /= np.linalg.norm(light)
-S = 1000
+S = 340
 sheet = Image.new('RGB', (S * 4 + 30, S * 4 + 30), (24, 24, 28))
 dr = ImageDraw.Draw(sheet)
 allv = []
@@ -106,8 +106,8 @@ for vi, (vn, view) in enumerate(views):
     sc = (S - 24) / max(np.ptp(Xa), np.ptp(Ya), 1e-6)
     ox, oy = vi * S + 12, vi * S + 12
     for _, px, py, col in faces:
-        sx = (px - cx) * sc + ox
-        sy = -(py - cy) * sc + oy
+        sx = (px - cx) * sc + ox + S / 2
+        sy = -(py - cy) * sc + oy + S / 2
         dr.polygon([(float(sx[0]), float(sy[0])), (float(sx[1]), float(sy[1])),
                     (float(sx[2]), float(sy[2]))],
                    fill=tuple(int(v) for v in np.clip(col * 255, 0, 255)))

@@ -59,3 +59,7 @@ assets/models/**/*.mov
 assets/models/*.png
 assets/Eva Navarro 3D Animated Model
 assets/Man
+
+# Бэкапы моделей/текстур (большие бинарники, не для git)
+*.bak
+*.bak_*
