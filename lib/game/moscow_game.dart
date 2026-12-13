@@ -70,7 +70,15 @@ class MoscowGame extends FlameGame3D<World3D, FollowCamera3D>
     // Район в 4 раза больше прежнего: 8×8 кварталов (сторона 214 м вместо 110 м).
     final city = CityMap.generate(gridBlocks: 8);
     final input = InputSystem();
-    final player = Player(input: input, city: city);
+    // Спавн героя — на тротуаре юго-восточного угла центральной площади,
+    // в 3.5 м от коллизий Сталинской высотки (towerCollision ±12.5/±22.5):
+    // башня видна сразу, трафик по кольцевым улицам спавн не задевает.
+    // y = тротуар (sidewalkHeight 0.15), чтобы стоять на площадке квартала.
+    final player = Player(
+      input: input,
+      city: city,
+      startPosition: Vector3(16, CityMap.sidewalkHeight, -16),
+    );
 
 
     // Камера от третьего лица получает карту города, чтобы отъезжать от
@@ -238,7 +246,13 @@ class MoscowGame extends FlameGame3D<World3D, FollowCamera3D>
     // Animate3D: AuxScene, mesh +90° по Y, рост 250 единиц). Если GLB
     // не распарсился, пешеходы просто остаются на man2.
     final girlSkin = await loadSkinnedCharacter('girl/girl.glb');
-    _buildWorld(textures, manParts, manDance, manSkin, girlSkin, evaSkin);
+    // Сталинская высотка в центре карты (tool/build_stalin_glb.py — OBJ →
+    // GLB, масштаб 0.27, footprint ~24×44 m, высота ~56 m, 5 примитивов).
+    // Коллизии башни — CityMap.towerCollision (в city.collisionBoxes).
+    final stalinModel = await ModelParser.parse('stalin/stalin.glb');
+    linearizeModelTextures(stalinModel);
+    _buildWorld(textures, manParts, manDance, manSkin, girlSkin, evaSkin,
+        stalinModel);
     // Звук грузится последним и не роняет игру при отсутствии аудио.
     await sound.load();
     worldReady = true;
@@ -254,18 +268,19 @@ class MoscowGame extends FlameGame3D<World3D, FollowCamera3D>
           heading: heading,
         );
 
-    // Парковка у стартовой позиции (центровые улицы x=0 / z=0) + случайные
-    // «тайники» в городе. По требованию игрока Mustang, ZIL, Chevrolet, вся
-    // полиция (Polara, интерцептор, пикап), а также УАЗ, автобус,
-    // Kenworth, Buick и AMC AMX уезжают в СЛУЧАЙНЫЕ места города — их нужно
-    // найти и на них погонять; у спавна остаются Москвич, зелёная ВАЗ,
-    // VAZ-2013, VAZ-2107, Niva и «буханка» (вернулась 12 дек 2026).
-    // Случайное место: улица из сетки ±26/±52/±78, вдоль неё прижат к краю
-    // проезжей части (±2 от центра улицы), вдоль — середина между двумя
-    // перекрёстками (|координата|>=20, чтобы не у спавна). Маршруты трафика
-    // идут по кольцам ±26/±52/±78 — parked-машина на краю улицы им не
-    // мешает. Между случайными точками не менее 14 м, чтобы флот
-    // «найди и погоняй» не кучковался в одном квартале.
+    // Расстановка 13 дек 2026 (требование игрока):
+    //  * Кольцом вокруг Сталинской высотки в центре карты — 11 машин:
+    //    юг/север улиц ±26 по 4, запад — 2, восток — 1. Мордами наружу от
+    //    башни; кузовы прижаты к краю проезжей части (±2 от центра улицы
+    //    ±26), коллизии башни — CityMap.towerCollision (±12.5 / ±22.5).
+    //  * В СЛУЧАЙНЫЕ точки города («найди и погоняй») — 10 машин: Kenworth,
+    //    AMC AMX, Dodge Polara police, Buick, полицейский пикап, школьный
+    //    автобус, бензовоз, Chevrolet, ZIL аварийной, ZIL пожарный.
+    //    Случайное место: улица из сетки ±26/±52/±78, вдоль неё прижат к
+    //    краю проезжей части (±2 от центра улицы), вдоль — середина между
+    //    двумя перекрёстками (|координата|>=20). Между точками >= 14 м.
+    //  * Трафик: только Жигули [7] на внутреннем кольце ±26 — остальные
+    //    машины из трафика убраны в тайники по требованию игрока.
     final rnd = Random();
     const centers = <double>[-78, -52, -26, 26, 52, 78];
     double midBetween() {
@@ -293,120 +308,63 @@ class MoscowGame extends FlameGame3D<World3D, FollowCamera3D>
       }
     }
 
-    final mustangSpot = randomCitySpot();
+    final kenworthSpot = randomCitySpot();
+    final amxSpot = randomCitySpot();
+    final polaraSpot = randomCitySpot();
+    final buickSpot = randomCitySpot();
+    final pickupSpot = randomCitySpot();
+    final busSpot = randomCitySpot();
+    final benzovozSpot = randomCitySpot();
     final chevroletSpot = randomCitySpot();
     final zilSpot = randomCitySpot();
-    final polaraSpot = randomCitySpot();
-    final interceptorSpot = randomCitySpot();
-    final pickupSpot = randomCitySpot();
-    final uazSpot = randomCitySpot();
-    final busSpot = randomCitySpot();
-    final kenworthSpot = randomCitySpot();
-    final buickSpot = randomCitySpot();
-    final amxSpot = randomCitySpot();
+    final fireSpot = randomCitySpot();
 
     final parked = <Car>[
-      // Dodge Polara police: по требованию игрока — СЛУЧАЙНОЕ место в городе
-      // (вместо постоянного дальнего угла (104,-104)): найти и погонять.
-      carFor(carModels[2], position: polaraSpot.pos, heading: polaraSpot.heading),
-      // Старый Chevrolet (патинированный седан): по требованию игрока —
-      // СЛУЧАЙНОЕ место в городе вместо прежнего (2,-10) у спавна.
-      carFor(carModels[8],
-          position: chevroletSpot.pos, heading: chevroletSpot.heading),
-      // УАЗ (не полицейский) — по требованию игрока убран со старта в
-      // СЛУЧАЙНОЕ место города.
-      carFor(carModels[3], position: uazSpot.pos, heading: uazSpot.heading),
-      // ZIL аварийной службы: по требованию игрока — СЛУЧАЙНОЕ место в
-      // городе (раньше стоял у спавна (-2,-16)); экземпляр в трафике
-      // остаётся.
-      carFor(carModels[0], position: zilSpot.pos, heading: zilSpot.heading),
-      // Минивэн Alphard и голубой ВАЗ-2101 убраны из игры по требованию
-      // игрока. Москвич — прежнее место у спавна.
-      carFor(carModels[5], position: Vector3(2, 0, 10), heading: 0), // Москвич
-      // Ford Mustang: по требованию игрока — СЛУЧАЙНОЕ место в городе
-      // вместо прежнего (-2,18) у спавна.
-      carFor(carModels[6],
-          position: mustangSpot.pos, heading: mustangSpot.heading),
-      // ВАЗ-2101 (старая зелёная расцветка) — у старта на свободной стороне
-      // центрального проспекта (x=2 — на дороге x∈[-3,3]), мордью к спавну
-      // (heading 0 = +Z). Точка проверена по collisionBoxes: до полиции
-      // (2,-10) ~2.4 м, от спавна (0,0) ~3.6 м. Ещё один экземпляр той же
-      // модели ездит в трафике (среднее кольцо).
-      carFor(carModels[7], position: Vector3(2, 0, -3), heading: 0),
-      // ГАЗ-24 «Волга» (золотисто-коричневый седан 4.79 м) — по требованию
-      // игрока рядом с зелёной ВАЗ-2101 (2,-3): на противоположной стороне
-      // проспекта (x=-1.5 — на дороге x∈[-3,3], кузов x∈[-2.45,-0.55]),
-      // мордью к спавну (heading 0 = +Z), кузов z∈[-5.4,-0.6] — пара
-      // смотрит на спавн с двух сторон улицы, зазор между кузовми ~1.7 м.
-      carFor(carModels[19], position: Vector3(-1.5, 0, -3), heading: 0),
-      // УАЗ-452 «Буханка» police (белый фургон с маячком, 4.47 м) — по
-      // требованию игрока 12 дек 2026 вернулась со «тайника» на стартовую
-      // линию: встала на место ушедшего бензовота (-1.5, -12), мордью к
-      // спавну (heading 0 = +Z), кузов z∈[-14.2,-9.8]: до Волги 4.4 м,
-      // до кольца трафика z=-26 — 11.8 м. Бензовоз оставлен только в
-      // трафике (экземпляр создаётся в цикле трафика).
-      carFor(carModels[12], position: Vector3(-1.5, 0, -12), heading: 0),
-      // Новый полицейский интерцептор (156K полигонов, мигалка, надписи
-      // POLICE) — по требованию игрока СЛУЧАЙНОЕ место в городе (вместо
-      // постоянного (-104,104)): найти и погонять.
-      carFor(carModels[9],
-          position: interceptorSpot.pos, heading: interceptorSpot.heading),
-      // Школьный автобус (11.7 м) — по требованию игрока убран со старта в
-      // СЛУЧАЙНОЕ место города; экземпляр в трафике (внешнее кольцо)
-      // остаётся.
-      carFor(carModels[10], position: busSpot.pos, heading: busSpot.heading),
-      // AMC AMX 1968 (тёмно-зелёный fastback с патиной, 4.16 м) — по
-      // требованию игрока убран со старта в СЛУЧАЙНОЕ место города.
-      carFor(carModels[11], position: amxSpot.pos, heading: amxSpot.heading),
-      // Стилизованный полицейский пикап (5.0 м, POLICE, красные колпаки) —
-      // по требованию игрока СЛУЧАЙНОЕ место в городе (вместо прежней
-      // стоянки у спавна (-1.5,4)): найти и погонять.
-      carFor(carModels[13],
-          position: pickupSpot.pos, heading: pickupSpot.heading),
-      // Грузовик Kenworth 900 6×6 (самосвал 7.4 м, тёмно-бордовый, тент) —
-      // по требованию игрока убран со старта в СЛУЧАЙНОЕ место города.
+      // Южная сторона улицы z=-26: heading pi/2 = +X (вдоль улицы).
+      carFor(carModels[7], position: Vector3(-16, 0, -24), heading: pi / 2),
+      carFor(carModels[5], position: Vector3(-8, 0, -24), heading: pi / 2),
+      carFor(carModels[17], position: Vector3(8, 0, -24), heading: pi / 2),
+      // УАЗ-469 (военный) — новинка 13 дек 2026, в кольце у высотки.
+      carFor(carModels[20], position: Vector3(16, 0, -24), heading: pi / 2),
+      // Северная сторона улицы z=+26: heading -pi/2 = -X.
+      carFor(carModels[19], position: Vector3(-16, 0, 24), heading: -pi / 2),
+      carFor(carModels[15], position: Vector3(-8, 0, 24), heading: -pi / 2),
+      carFor(carModels[6], position: Vector3(8, 0, 24), heading: -pi / 2),
+      carFor(carModels[16], position: Vector3(16, 0, 24), heading: -pi / 2),
+      // Западная сторона улицы x=-26: heading 0 = +Z.
+      carFor(carModels[9], position: Vector3(-24, 0, -8), heading: 0),
+      carFor(carModels[3], position: Vector3(-24, 0, 8), heading: 0),
+      // Восточная сторона улицы x=+26: heading pi = -Z.
+      carFor(carModels[12], position: Vector3(24, 0, 0), heading: pi),
+      // Тайники в случайных точках города — найти и погонять.
       carFor(carModels[14],
           position: kenworthSpot.pos, heading: kenworthSpot.heading),
-      // VAZ-2013 (классический зелёный седан 4.2 м) — у спавна: левая
-      // сторона проспекта, (-1.5, 13.5), мордью к спавну (heading pi = −Z),
-      // кузов z∈[9.8,17.2]: до перекрёстка z=26 — 5.8 м.
-      carFor(carModels[15], position: Vector3(-1.5, 0, 13.5), heading: pi),
-      // VAZ-2107 (красный седан 4.05 м) — у спавна, правая сторона
-      // проспекта севернее Москвича (x=2 — на дороге x∈[-3,3], кузов
-      // x∈[1.15,2.85]), мордью к спавну (heading pi = −Z), кузов
-      // z∈[15.0,19.0]: до Москвича ~2.9 м, до перекрёстка z=26 — 7 м.
-      carFor(carModels[16], position: Vector3(2, 0, 17), heading: pi),
-      // Lada Niva (старая, оранжевая 3.94 м, багажник на крыше) — по
-      // требованию игрока рядом с зелёной ВАЗ-2101 (2,-3): та же правая
-      // сторона проспекта южнее (x=2 — на дороге x∈[-3,3]), мордью к
-      // спавну (heading 0 = +Z), кузов z∈[-10.5,-6.5]: 1.5 м за задним
-      // бампером ВАЗ (z∈[-5,-1]) — пара стоит в одну линию у старта.
-      carFor(carModels[17], position: Vector3(2, 0, -8.5), heading: 0),
-      // Buick (тёмно-синий патинированный седан 5.4 м) — по требованию
-      // игрока убран со старта в СЛУЧАЙНОЕ место города (как и раньше, до
-      // кратковременного возврата к спавну).
-      carFor(carModels[18], position: buickSpot.pos, heading: buickSpot.heading),
+      carFor(carModels[11],
+          position: amxSpot.pos, heading: amxSpot.heading),
+      carFor(carModels[2],
+          position: polaraSpot.pos, heading: polaraSpot.heading),
+      carFor(carModels[18],
+          position: buickSpot.pos, heading: buickSpot.heading),
+      carFor(carModels[13],
+          position: pickupSpot.pos, heading: pickupSpot.heading),
+      carFor(carModels[10],
+          position: busSpot.pos, heading: busSpot.heading),
+      carFor(carModels[1],
+          position: benzovozSpot.pos, heading: benzovozSpot.heading),
+      carFor(carModels[8],
+          position: chevroletSpot.pos, heading: chevroletSpot.heading),
+      carFor(carModels[0],
+          position: zilSpot.pos, heading: zilSpot.heading),
+      carFor(carModels[4], position: fireSpot.pos, heading: fireSpot.heading),
     ];
 
-    // Трафик: 5 машин (индексы 0,1,7,4,10: ZIL аварийной службы, бензовоз,
-    // Жигули старой зелёной расцветки, пожарная, школьный автобус —
-    // Alphard и голубой ВАЗ убраны) на кольцевых маршрутах, в разных
-    // точках, чтобы не сталкиваться на старте. Автобус — на внешнем
-    // кольце (±78), старт (-78,-78): длинный 11.7-метровый корпус не
-    // мешает у спавна.
+    // Трафик: только Жигули [7] на внутреннем кольце (±26), старт у
+    // перекрёстка (26,-26) — не у спавна.
     final trafficCars = <Car>[
-      carFor(carModels[0]),
-      carFor(carModels[1]),
       carFor(carModels[7]),
-      carFor(carModels[4]),
-      carFor(carModels[10]),
     ];
     traffic = TrafficSystem(cars: trafficCars);
-    traffic.placeCar(trafficCars[0], 0, 0);
-    traffic.placeCar(trafficCars[1], 0, 4);
-    traffic.placeCar(trafficCars[2], 1, 2);
-    traffic.placeCar(trafficCars[3], 1, 6);
-    traffic.placeCar(trafficCars[4], 2, 0);
+    traffic.placeCar(trafficCars[0], 0, 2);
 
     cars = <Car>[...parked, ...trafficCars];
   }
@@ -423,6 +381,7 @@ class MoscowGame extends FlameGame3D<World3D, FollowCamera3D>
     Model? manSkin,
     Model? girlSkin,
     Model? evaSkin,
+    Model stalinModel,
   ) {
     final components = <Component3D>[];
     final side = mapSide;
@@ -498,6 +457,11 @@ class MoscowGame extends FlameGame3D<World3D, FollowCamera3D>
     for (var i = 0; i < city.buildings.length; i++) {
       components.add(Building(city.buildings[i], facade: facadeTextures[i]));
     }
+
+    // Сталинская высотка: статичная модель в центре площади. ModelComponent
+    // сам является Component3D (Object3D абстрактен, Component3D — тоже),
+    // у зданий нет кузовных спецификаций CarModelSpec — просто меш в мире.
+    components.add(ModelComponent(model: stalinModel));
     for (final prop in city.props) {
       components.add(
         switch (prop.kind) {

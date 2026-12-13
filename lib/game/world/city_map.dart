@@ -130,6 +130,14 @@ class CityMap {
   /// Высота одного этажа здания (метры).
   static const double floorHeight = 3.0;
 
+  /// Сталинская высотка в центре карты: коллизии-футпринт (~25×45 m с
+  /// зазором — модель tool/build_stalin_glb.py, масштаб 0.27, габарит
+  /// 24.2×44.2 m). Четыре центральных квартала под башней не застраиваются
+  /// (см. generate) — площадь; башня ставится в moscow_game._buildWorld.
+  static final List<CollisionBox> towerCollision = <CollisionBox>[
+    CollisionBox(-12.5, 12.5, -22.5, 22.5),
+  ];
+
   /// Генерирует детерминированный город по зерну [seed].
   ///
   /// Сетка: `gridBlocks` кварталов на сторону, между ними и по периметру —
@@ -167,6 +175,11 @@ class CityMap {
 
     for (final double bx in blockCenters) {
       for (final double bz in blockCenters) {
+        // Четыре центральных квартала (|bx|,|bz| < 20) — центральная
+        // площадь со Сталинской высоткой (towerCollision): ни зданий, ни
+        // деревьев/фонарей, чтобы башня (футпринт ~24×44 m) не конфликтовала
+        // с застройкой кварталов.
+        if (bx.abs() < 20 && bz.abs() < 20) continue;
         // Здание ставится с вероятностью 0.85; иначе квартал — двор.
         if (rng.nextDouble() < 0.85) {
           // Смешанная застройка: сталинки встречаются реже, чем хрущёвки —
@@ -241,6 +254,9 @@ class CityMap {
         }
       }
     }
+
+    // Коллизии высотки: машины и пешеходы не въезжают в башню на площади.
+    collisions.addAll(towerCollision);
 
     return CityMap(
       minX: -half,

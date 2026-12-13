@@ -124,10 +124,12 @@ class Pedestrian extends Component3D {
     EvaRunClip? clip,
     Model? skinned,
   }) {
-    final double bx =
-        city.blockCenters[rng.nextInt(city.blockCenters.length)];
-    final double bz =
-        city.blockCenters[rng.nextInt(city.blockCenters.length)];
+    // Четыре центральных квартала (|bx|,|bz| < 20) — площадь со Сталинской
+    // высоткой: пешеходы там не спавнятся (иначе стояли бы внутри башни).
+    final spawnBlocks =
+        city.blockCenters.where((b) => b.abs() > 20).toList();
+    final double bx = spawnBlocks[rng.nextInt(spawnBlocks.length)];
+    final double bz = spawnBlocks[rng.nextInt(spawnBlocks.length)];
     return Pedestrian._(
       city: city,
       cars: cars,

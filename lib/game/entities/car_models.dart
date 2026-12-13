@@ -385,6 +385,24 @@ final CarModelSpec buick = CarModelSpec(
   ownWheels: true,
 );
 
+/// УАЗ-469 (военный) — новинка 13 дек 2026: источник
+/// `assets/models/UAZ_469_Military/UAZ_469_Military.obj` (10 397
+/// треугольников, 5 использованных атласов 512²/1024² — все непрозрачные →
+/// JPEG q88; стёкла mat_0/okna.jpg в MTL имели d=0.15 (задумка
+/// прозрачности), в GLB непрозрачны → затемнены baseColorFactor
+/// 0.40/0.45/0.50. Модель 1.22×1.30×2.50 юн. — GLB собран
+/// tool/build_uaz469_glb.py: длина нормализована реальной 4.05 м (габарит
+/// 1.96×2.10×4.05 м), морда в +Z, низ y=0, UV в [0,1]. Колёса в модели —
+/// ownWheels: true.
+final CarModelSpec uaz469 = CarModelSpec(
+  name: 'УАЗ-469 (военный)',
+  objFile: 'traffic/uaz469.glb',
+  glb: true,
+  wheelPositions: const <Vector3>[],
+  shadowSize: Vector3(2.0, 0.02, 4.2),
+  ownWheels: true,
+);
+
 /// Все доступные модели машин.
 final List<CarModelSpec> carModels = <CarModelSpec>[
   emergencyVehicle,
@@ -407,6 +425,7 @@ final List<CarModelSpec> carModels = <CarModelSpec>[
   niva,
   buick,
   volga24, // новый — в конце списка, индексы существующих машин не сдвигает
+  uaz469, // новинка 13 дек 2026 — в конце списка (индекс 20)
 ];
 // Старая ГАЗ-21 «Волга» так и отсутствует: исходник в assets/models/VOLGA —
 // два меша 20×20×10 м (фон + перекошенный кузов), годного кузова в нём нет.

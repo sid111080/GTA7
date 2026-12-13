@@ -284,7 +284,7 @@ ModelComponent из загруженной модели, колёса/колпа
 
 <img src="gta7_new_cars2.png" alt="Preview" width="90%">
 
-img src="gta7_new_cars3.png" alt="Preview" width="90%">
+<img src="gta7_new_cars3.png" alt="Preview" width="90%">
 
 
 

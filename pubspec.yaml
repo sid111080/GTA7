@@ -126,6 +126,8 @@ flutter:
     # ГАЗ-24 Волга (tool/build_gaz24_glb.py: текстурный GLB, длина 4.79 м,
     # морда +Z; исходники в assets/models/GAZ_24_Volga/).
     - assets/models/traffic/volga24.glb
+    # УАЗ-469 (военный) — tool/build_uaz469_glb.py, 13 дек 2026.
+    - assets/models/traffic/uaz469.glb
     # Lada Niva (старая, 3-дверная) — оранжевая, с багажником на крыше
     # (tool/build_old_niva_glb.py: 116.5K граней, атласы 2048², морда +Z;
     # исходники в assets/models/old_niva/). Прежняя Нива 2121 убрана —
@@ -169,6 +171,9 @@ flutter:
     # Главный герой MIA (тот же конвейер Animate3D: скелет 70 суставов +
     # клип «Running» + 13 PNG-атласов зашиты внутрь; рендерит flame_3d сам).
     - assets/MIA/MIA.glb
+    # Сталинская высотка в центре карты (tool/build_stalin_glb.py:
+    # масштаб 0.27 — footprint ~24×44 m, высота ~56 m, 5 примитивов).
+    - assets/stalin/stalin.glb
     # Клип бега EVA из GLB (tool/extract_eva_run.py): углы pivot'ов + подскок.
     - assets/data/
     # Процедурные звуки (генерируются скриптом tool/gen_sounds.dart).
