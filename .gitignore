@@ -63,3 +63,15 @@ assets/Man
 # Бэкапы моделей/текстур (большие бинарники, не для git)
 *.bak
 *.bak_*
+
+# Служебное и отладка (не для git)
+# adb-ключи и тулчейн Flutter, ~260 МБ
+/.android/
+# отладочные рендеры в корне (_chk_*, _roof_debug, uaz_*)
+/_*.png
+/uaz_*.png
+/_uazdbg/
+# исходный каталог Mustang (obj+текстуры), не для git
+/assets/models/Ford_Mustang_GT/
+# бэкапы текстур/иконок перед пересборкой GLB
+/tool/*_backup/
