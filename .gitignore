@@ -67,10 +67,13 @@ assets/Man
 # Служебное и отладка (не для git)
 # adb-ключи и тулчейн Flutter, ~260 МБ
 /.android/
-# отладочные рендеры в корне (_chk_*, _roof_debug, uaz_*)
+# отладочные рендеры и дампы в корне (_chk_*, _roof_debug, uaz_*, tmp_uaz_*)
 /_*.png
-/uaz_*.png
+/uaz_*
+/uaz4*
+/tmp_uaz*.png
 /_uazdbg/
+/tool/tmp_uaz*.png
 # исходный каталог Mustang (obj+текстуры), не для git
 /assets/models/Ford_Mustang_GT/
 # бэкапы текстур/иконок перед пересборкой GLB
