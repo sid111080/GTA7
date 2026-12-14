@@ -157,6 +157,184 @@ def main():
                      np.array([0.0, 1.0, 0.0]))
         g['N'] = n.astype(np.float32)
 
+    # --- Разрезка колёс в ноды wheel_* (алгоритм обкатан на УАЗ-469) ----
+    # 1) Центры осей — перебор в полосах, правило «пятна контакта» (отсекает
+    #    бамперы); правая сторона ищется, левая зеркалится (симметрия).
+    # 2) Грани колёс = СВЯЗНЫЕ КОМПОНЕНТЫ (union-find по общим вершинам):
+    #    шина не сварена с кузовом. Компонента берётся, если в ней ≥2 грани
+    #    возле оси (YZ-радиус<0.30, |dx|<0.35) и ≥80% её граней в области
+    #    колеса (отсев балок мостов/кардана).
+    # 3) Клипы: |локальная x|<0.22 (шпильки моста), YZ-радиус<0.47 (губки
+    #    арок, брызговики); рецентровка по боксу в 2 прохода.
+    # 4) Вершины колёс — в локальных координатах (центр в нуле), трансформ
+    #    ноды единичный: игра крутит wheel_* вокруг своей X по скорости.
+    R_W, DX_W, CY_W = 0.46, 0.45, 0.92
+    allC = np.concatenate([g['V'][g['F']].mean(1) for g in groups])
+    centers = []
+    for sz in (1, -1):
+        quad = ((allC[:, 1] < CY_W) & (allC[:, 0] > 0.4)
+                & (allC[:, 2] * sz > 0.4))
+        qc = allC[quad]
+        best, bestN = None, -1
+        zrng = np.arange(0.8, 2.01, 0.05) * sz
+        for x0 in np.arange(0.5, 1.01, 0.05):
+            for y0 in np.arange(0.30, 0.61, 0.05):
+                for z0 in zrng:
+                    d2 = (qc[:, 1] - y0) ** 2 + (qc[:, 2] - z0) ** 2
+                    m = (d2 < R_W ** 2) & (np.abs(qc[:, 0] - x0) < DX_W)
+                    if (qc[m, 1] < 0.15).sum() < 5:
+                        continue
+                    n = int(m.sum())
+                    if n > bestN:
+                        bestN, best = n, (x0, y0, z0)
+        if best is None:
+            raise SystemExit('Volga: центр оси не найден (полоса z=%s)' % sz)
+        wx, wy, wz = best
+        d2 = (qc[:, 1] - wy) ** 2 + (qc[:, 2] - wz) ** 2
+        m = (d2 < R_W ** 2) & (np.abs(qc[:, 0] - wx) < DX_W)
+        rc = qc[m].mean(0)
+        centers.append(rc)
+        centers.append(np.array([-rc[0], rc[1], rc[2]]))
+    # 14 дек 2026: переопределение измеренными осями (гистограмма пятен
+    # контакта cy<0.12 справа: перед z=1.62, зад z=-1.19). Перебор выше
+    # тянул переднюю ось к бамперу (z=1.92), максимизируя общий счёт.
+    centers = np.array([[0.74, 0.37, 1.62], [-0.74, 0.37, 1.62],
+                        [0.74, 0.37, -1.19], [-0.74, 0.37, -1.19]],
+                       dtype=np.float32)  # float32! float64 испортит GLB
+    print('центры осей (измерены):', np.round(centers, 3).tolist(),
+          flush=True)
+
+    parent = []
+
+    def find(a):
+        while parent[a] != a:
+            parent[a] = parent[parent[a]]
+            a = parent[a]
+        return a
+
+    def union(a, b):
+        ra, rb = find(a), find(b)
+        if ra != rb:
+            parent[rb] = ra
+
+    allfaces = []
+    vface = {}
+    gids = []
+    for gi, g in enumerate(groups):
+        gv, gf = g['V'], g['F']
+        gk = []
+        for fi in range(len(gf)):
+            fid = len(allfaces)
+            allfaces.append((gi, fi))
+            parent.append(fid)
+            gk.append(fid)
+            for k in range(3):
+                p = gv[gf[fi][k]]
+                key = (round(float(p[0]), 4), round(float(p[1]), 4),
+                       round(float(p[2]), 4))
+                if key in vface:
+                    union(vface[key], fid)
+                else:
+                    vface[key] = fid
+        gids.append(gk)
+    comps = [find(f) for f in range(len(allfaces))]
+    gctr = [g['V'][g['F']].mean(1) for g in groups]
+    comp_faces = {}
+    for fid in range(len(allfaces)):
+        comp_faces.setdefault(comps[fid], []).append(fid)
+
+    wheel_sets = []
+    for c in centers:
+        near = {}
+        for gi in range(len(groups)):
+            cc = gctr[gi]
+            dm = ((cc[:, 1] - c[1]) ** 2 + (cc[:, 2] - c[2]) ** 2 < 0.09) \
+                & (np.abs(cc[:, 0] - c[0]) < 0.35)
+            for j in np.nonzero(dm)[0]:
+                rt = comps[gids[gi][j]]
+                near[rt] = near.get(rt, 0) + 1
+        s = set()
+        for rt, nn in near.items():
+            if nn < 2:
+                continue
+            fl = comp_faces[rt]
+            nok = 0
+            for fid in fl:
+                gi2, fi2 = allfaces[fid]
+                p = gctr[gi2][fi2]
+                if ((p[1] - c[1]) ** 2 + (p[2] - c[2]) ** 2 < 0.1849
+                        and abs(p[0] - c[0]) < 0.5 and p[1] < 0.95):
+                    nok += 1
+            if nok >= 0.8 * len(fl):
+                s |= set(fl)
+        wheel_sets.append(s)
+
+    for npass in range(2):
+        for wi, s in enumerate(wheel_sets):
+            if not s:
+                continue
+            pts = np.concatenate([gctr[allfaces[fid][0]]
+                                  [allfaces[fid][1]][None] for fid in s])
+            # Рецентруем только Y (высота оси); X/Z — измеренные,
+            # это и есть истинная ось вращения (иначе колесо виляет).
+            c0 = centers[wi]
+            centers[wi] = np.array([c0[0],
+                                    (pts.min(0)[1] + pts.max(0)[1]) / 2.0,
+                                    c0[2]], dtype=np.float32)
+        if npass == 0:
+            for wi, s in enumerate(wheel_sets):
+                c = centers[wi]
+                wheel_sets[wi] = {fid for fid in s
+                                  if abs(gctr[allfaces[fid][0]]
+                                         [allfaces[fid][1]][0]
+                                         - c[0]) < 0.22}
+    for wi, s in enumerate(wheel_sets):
+        c = centers[wi]
+        wheel_sets[wi] = {fid for fid in s
+                          if (gctr[allfaces[fid][0]][allfaces[fid][1]][1]
+                              - c[1]) ** 2
+                          + (gctr[allfaces[fid][0]][allfaces[fid][1]][2]
+                             - c[2]) ** 2 < 0.1444}  # 0.38²: отсев арок
+    for wi, s in enumerate(wheel_sets):
+        if not s:
+            continue
+        pts = np.concatenate([gctr[allfaces[fid][0]]
+                              [allfaces[fid][1]][None] for fid in s])
+        c0 = centers[wi]
+        centers[wi] = np.array([c0[0],
+                                (pts.min(0)[1] + pts.max(0)[1]) / 2.0,
+                                c0[2]], dtype=np.float32)
+    print('центры финал:', np.round(centers, 3).tolist(), flush=True)
+
+    wheel_groups = []
+    taken = set()
+    for gi, g in enumerate(groups):
+        if not any(gids[gi][i] in s for s in wheel_sets
+                   for i in range(len(g['F']))):
+            continue
+        keep = np.ones(len(g['F']), bool)
+        for wi, c in enumerate(centers):
+            s = wheel_sets[wi] - taken
+            m = np.array([gids[gi][i] in s for i in range(len(g['F']))])
+            if not m.any():
+                continue
+            taken |= {gids[gi][i] for i in np.nonzero(m)[0]}
+            keep &= ~m
+            wg = dict(g)
+            wg['V'] = g['V'] - c
+            wg['F'] = g['F'][m]
+            wg['N'] = g['N'][m]
+            wg['name'] = '%s#wh%d' % (g.get('name', 'volga24'), wi)
+            wg['roff'] = c
+            wg['wheel_idx'] = wi
+            wheel_groups.append(wg)
+        g['F'] = g['F'][keep]
+        g['N'] = g['N'][keep]
+    groups.extend(wheel_groups)
+    for w in wheel_groups:
+        print('  wheel_%d: граней=%d' % (w['wheel_idx'], len(w['F'])),
+              flush=True)
+
     write_glb(groups)
     render_check(groups)
     print('done %.1fs' % (time.time() - t0))
@@ -206,7 +384,10 @@ def write_glb(groups):
         return tex_index[name]
 
     prims = []
+    prim_mesh = []
     for g in groups:
+        mesh_i = g.get('wheel_idx', -1)
+        mesh_i = 0 if mesh_i < 0 else mesh_i + 1
         v, F, N = g['V'], g['F'], g['N']
         for start in range(0, len(F), MAX_FACES):
             Fc = F[start:start + MAX_FACES]
@@ -246,6 +427,7 @@ def write_glb(groups):
                       'SCALAR')
             prims.append({'attributes': attrs, 'indices': idx,
                           'material': mi, 'mode': 4})
+            prim_mesh.append(mesh_i)
 
     offs = 0
     bufferViews = []
@@ -255,12 +437,35 @@ def write_glb(groups):
         offs += len(c)
     buffer = b''.join(chunks)
 
+    mesh_list = []
+    for p, m_i in zip(prims, prim_mesh):
+        while len(mesh_list) <= m_i:
+            mesh_list.append([])
+        mesh_list[m_i].append(p)
+    wmax = max([g.get('wheel_idx', -1) for g in groups] + [-1])
+    nodes = [{'mesh': 0, 'name': 'volga24'}]
+    meshes = [{'name': 'volga24',
+               'primitives': mesh_list[0] if mesh_list else []}]
+    axles = {g['wheel_idx']: g['roff'] for g in groups
+             if g.get('wheel_idx') is not None}
+    for wi in range(wmax + 1):
+        if wi + 1 < len(mesh_list) and mesh_list[wi + 1]:
+            meshes.append({'name': 'wheel_%d' % wi,
+                           'primitives': mesh_list[wi + 1]})
+            c = axles.get(wi)
+            nodes.append({'mesh': len(meshes) - 1,
+                          'name': 'wheel_%d' % wi,
+                          'translation': [round(float(c[0]), 4),
+                                          round(float(c[1]), 4),
+                                          round(float(c[2]), 4)]
+                          if c is not None else [0.0, 0.0, 0.0]})
+
     gltf = {
         'asset': {'version': '2.0', 'generator': 'build_gaz24_glb'},
         'scene': 0,
-        'scenes': [{'nodes': [0]}],
-        'nodes': [{'mesh': 0, 'name': 'volga24'}],
-        'meshes': [{'name': 'volga24', 'primitives': prims}],
+        'scenes': [{'nodes': list(range(len(nodes)))}],
+        'nodes': nodes,
+        'meshes': meshes,
         'materials': materials,
         'accessors': accessors,
         'bufferViews': bufferViews,
@@ -307,6 +512,9 @@ def render_check(groups):
         raw = []
         for g in groups:
             v, F, N = g['V'], g['F'], g['N']
+            roff = g.get('roff')
+            if roff is not None:
+                v = v + roff  # колёса в локальных координатах — на место
             Vx = (v @ right * kx + 0.5) * W
             Vy = (0.5 - v @ upv * ky) * H
             ctr = v[F].mean(1)

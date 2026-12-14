@@ -37,10 +37,26 @@ CHECK = os.path.join(ROOT, 'uaz469_check.png')
 MAX_FACES = 20000
 TARGET_LEN = 4.05   # реальная длина УАЗ-469, м (нормализация沿 Z)
 FLIP_Y = False      # True — разворот 180° по Y, если морда не в +Z
-# Стёкла (mat_0/okna.jpg): в MTL d=0.15 (прозрачные), в GLB непрозрачны —
-# затемняем альбедо, чтобы панели читались как тонированное стекло.
-GLASS_FACTOR = (0.40, 0.45, 0.50, 1.0)
+# Стёкла (mat_0/okna.jpg): в MTL d=0.15 (прозрачные), в GLB непрозрачны.
+# Тонировку ЗАПЕКАЕМ в саму текстуру okna.jpg (умножаем альбедо на
+# GLASS_BAKE): в игре flame_3d baseColorFactor надёжно не затемняет, и
+# стёкла выходили белыми — поэтому factor оставляем белым, а тонировку
+#шьём в пиксели (тот же приём, что у VAZ-2013: затемнение в примитиве).
+GLASS_BAKE = 0.10   # было 0.24 — пользователь просил почернее стёкла
+VNEITREK_BAKE = 0.45  # vnitrek = салон + «стёкла» проёмов — темнее, не green
+GLASS_FACTOR = (1.0, 1.0, 1.0, 1.0)
 GLASS_MATS = ('mat_0-okna.jpg',)
+# Софт-топ (тент крыши): в атласах venek его UV промахиваются в тёмную
+# кромку (протектор шины, v до 1.00, тогда как оливковый кузов только до
+# v~0.86) — в игре крыша становилась чёрной с «сеткой» протектора. Вырезаем
+# тент в отдельный примитив с однотонной оливковой текстурой (цвет кузова).
+SOLID_OLIVE = (64, 70, 52)
+# Оливковый пиксель кузовных атласов (u, v в konвенции OBJ до флипа в
+# write_glb). Верхним горизонтальным граням (тент) UV передвигаются сюда —
+# крыша рендерится той же текстурой, что и кузов, в тот же цвет [80,83,66].
+OLIVE_UV = {'venek_1': (0.8262, 0.9229), 'venek_2': (0.4102, 0.8486)}
+SOFT_TOP_H = 0.65   # толщина верхнего слоя (м), принадлежащего тенту
+SOFT_TOP_NY = 0.4   # (не исп.) минимальная вертикаль нормали
 
 
 def parse_mtl():
@@ -121,19 +137,83 @@ def main():
         V[:, 0] = -V[:, 0]
         V[:, 2] = -V[:, 2]
 
+    ymax_src = float(V[:, 1].max())
+    tex_v1 = None
+    for _n in mats:
+        if 'venek_1' in _n and 'venek_2' not in _n:
+            tex_v1 = maps.get(_n)
+            break
     groups = []
     for name, (F, T) in mats.items():
         tex = maps.get(name)
         assert tex is not None, 'материал %s без map_Kd' % name
-        Ps = V[F.reshape(-1)]
-        UVc = VT[np.clip(T.reshape(-1), 0, len(VT) - 1)].reshape(
-            len(F), 3, 2)
-        UVc = np.clip(UVc, 0.0, 1.0).reshape(-1, 2)
-        Vw, Fw, UW = weld_corners(Ps, UVc)
-        factor = GLASS_FACTOR if name in GLASS_MATS else (1.0, 1.0, 1.0, 1.0)
-        groups.append(dict(V=Vw, F=Fw, UV=UW, tex=tex, factor=factor,
-                           name=name))
-        print('  %s: %d faces tex=%s' % (name, len(F), tex), flush=True)
+        # Стёкла и «стёкла» проёмов — сплошной тёмный цвет БЕЗ текстуры:
+        # сетчатый узор okna/vnitrek мерцал (муар/Z-fight слоёв) при движении
+        # камеры. Одинаковый плоский цвет у обоих слоёв = мерцание невидимо.
+        if 'okna' in name:
+            tex = (14, 16, 14)
+        elif 'vnitrek' in name:
+            tex = (18, 20, 18)
+        # Тент красим в цвет кузова: НЕ режем в отдельный однотонный
+        # примитив (flame_3d его стабильно не отрисовывал — крыша выходила
+        # в сетку протектора), а двигаем UV верхних горизонтальных граней в
+        # оливковый пиксель этого же атласа. Крыша рендерится тем же
+        # материалом/текстурой, что и кузов — гарантированно тот же цвет.
+        # Критерий тента: Y > ymax - SOFT_TOP_H и почти горизонтальная
+        # нормаль (ny > SOFT_TOP_NY).
+        soft = np.zeros(len(F), bool)
+        olive_uv = None
+        if 'venek' in name:
+            tri = V[F.reshape(-1)].reshape(len(F), 3, 3)
+            ctr = tri.mean(1)
+            # Тент = ВСЯ верхняя зона кузова. Берём все грани выше порога БЕЗ
+            # условия по нормали: у тканой крыши много граней с нормалью вниз/
+            # в сторону, старый фильтр ny>0.4 их не ловил -> крыша выходила
+            # протектором. Теперь крыша и кузов arriba одного цвета; низ
+            # (двери, колёса, запаска) не трогаем.
+            soft = ctr[:, 1] > ymax_src - SOFT_TOP_H
+            if soft.any():
+                olive_uv = (OLIVE_UV['venek_2'] if 'venek_2' in name
+                            else OLIVE_UV['venek_1'])
+        # Верхние панели крыши, сделанные-material'ом okna: после GLASS-
+        # запечки они тёмное стекло и на оливковом тенте выглядят чёрными
+        # пятнами. Грани выше линии окон (после сдвига cy>1.5) уводим в
+        # отдельный примитив venek_1 с оливковым UV; хвост '-soft' в имени
+        # даёт doubleSided (как у исходного okna).
+        # Сплит okna ОТМЕНЁН: те 64 грани оказались ВЕРХНЬИМ СТЕКЛОМ (верх
+        # лобового + боковые окна занавесок), а не панелями крыши — чёрные
+        # пятна на крыше чинила разворот нормалей в полосе тента. Весь okna —
+        # тонированное стекло (GLASS_BAKE), doubleSided как в исходной модели.
+        okna_hi = None
+        gfactor = (GLASS_FACTOR if name in GLASS_MATS
+                   else (1.0, 1.0, 1.0, 1.0))
+        parts = [(name, F, T, soft, tex, gfactor)]
+        if okna_hi is not None and okna_hi.any():
+            parts[0] = (name, F[~okna_hi], T[~okna_hi],
+                        np.zeros(int((~okna_hi).sum()), bool), tex,
+                        gfactor)
+            parts.append(('venek_1-roof-soft', F[okna_hi], T[okna_hi],
+                          np.ones(int(okna_hi.sum()), bool), tex_v1,
+                          (1.0, 1.0, 1.0, 1.0)))
+        for gname, Fp, Tp, mask, tex_p, gf in parts:
+            Ps = V[Fp.reshape(-1)]
+            UVc = VT[np.clip(Tp.reshape(-1), 0, len(VT) - 1)].reshape(
+                len(Fp), 3, 2)
+            UVc = np.clip(UVc, 0.0, 1.0)
+            if mask.any():
+                UVc[mask] = np.array(
+                    (OLIVE_UV['venek_2'] if 'venek_2' in gname
+                     else OLIVE_UV['venek_1']), np.float64)
+            UVc = UVc.reshape(-1, 2)
+            Vw, Fw, UW = weld_corners(Ps, UVc)
+            groups.append(dict(V=Vw, F=Fw, UV=UW, tex=tex_p, factor=gf,
+                               name=gname))
+        note = (' (тент %d граней -> olive UV)' % int(soft.sum())
+                if olive_uv else '')
+        if okna_hi is not None:
+            note += ' (крыша okna %d -> venek olive)' % int(okna_hi.sum())
+        print('  %s: %d faces tex=%s%s' % (name, len(F), tex, note),
+              flush=True)
 
     allV = np.concatenate([g['V'] for g in groups])
     ymin = allV[:, 1].min()
@@ -153,6 +233,32 @@ def main():
         ln = np.linalg.norm(n, axis=1, keepdims=True)
         n = np.where(ln > 1e-12, n / np.maximum(ln, 1e-12),
                      np.array([0.0, 1.0, 0.0]))
+        # У тканой крыши много граней с нормалью ВНИЗ (модель со стоптанным
+        # обходом). flame_3d не отсекает обратные грани и светит по нормали —
+        # такие грани в игре выходят чёрными (check-ренер их отсекает, поэто
+        #му там было чисто). Разворачиваем нормали всей полосы тента вверх.
+        if 'venek' in g['name'] or g['name'].endswith('-soft'):
+            cy = v[F].mean(1)[:, 1]
+            band = cy > (ymax_src - SOFT_TOP_H - ymin)
+            # Крышным граням (доминирует ny) — полный переворот: нормаль
+            # была внутрь купола. Боковым занавескам (доминируют nx/nz,
+            # ny≈0) — ТОЛЬКО компонента Y: полный переворот развернул бы
+           # горизонтальную составляющую наружу->внутрь, и бок стал бы
+            # чёрным (регресс от предыдущей правки).
+            dom = (np.abs(n[:, 1]) > np.maximum(np.abs(n[:, 0]),
+                                                np.abs(n[:, 2])))
+            neg = band & (n[:, 1] < 0.0)
+            # Полный разворот: (а) крышным (доминирует ny) и (б) боковым,
+            # у которых горизонталь смотрит ВНУТРЬ кузова (стоптанный обход;
+            # именно они давали чёрные пятна). Боковым с нормалью наружу —
+            # только компонента Y (полный разворот развернул бы её внутрь).
+            ctr = v[F].mean(1)
+            zc = float((allV[:, 2].min() + allV[:, 2].max()) * 0.5)
+            dot = ctr[:, 0] * n[:, 0] + (ctr[:, 2] - zc) * n[:, 2]
+            inward = dot < 0.0
+            full = neg & (dom | inward)
+            n[full] = -n[full]
+            n[neg & ~full, 1] *= -1
         g['N'] = n.astype(np.float32)
 
     write_glb(groups)
@@ -184,27 +290,51 @@ def write_glb(groups):
     tex_index = {}
 
     def get_tex(name):
-        if name not in tex_index:
+        key = name if isinstance(name, str) else ('solid', name)
+        if key in tex_index:
+            return tex_index[key]
+        if isinstance(name, str):
             im = Image.open(os.path.join(DIR, name))
             alpha = im.getchannel('A') if im.mode == 'RGBA' else None
             opaque = alpha is None or np.asarray(alpha).min() >= 250
-            if opaque:
-                im = im.convert('RGB')
-                buf = io.BytesIO()
-                im.save(buf, format='JPEG', quality=88)
-                mime = 'image/jpeg'
-            else:
-                buf = io.BytesIO()
-                im.save(buf, format='PNG')
-                mime = 'image/png'
-            bv = add(np.frombuffer(buf.getvalue(), np.uint8))
-            images.append({'bufferView': bv, 'mimeType': mime})
-            textures.append({'sampler': 0, 'source': len(images) - 1})
-            tex_index[name] = len(textures) - 1
-        return tex_index[name]
+            # Тонировку стёкол запечаем в пиксели okna.jpg: в игре
+            # flame_3d baseColorFactor надёжно не затемняет, стёкла выходили
+            # белыми — умножаем альбедо атласа на GLASS_BAKE.
+            if opaque and 'okna' in name:
+                arr = np.asarray(im.convert('RGB'), np.float32)
+                im = Image.fromarray(
+                    np.clip(arr * GLASS_BAKE, 0, 255).astype(np.uint8))
+            # vnitrek — салон и «стёкла» проёмов: затемняем, чтобы стёкла
+            # не просвечивали зелёным при ярком ambient (3.4) в игре.
+            if opaque and 'vnitrek' in name:
+                arr = np.asarray(im.convert('RGB'), np.float32)
+                im = Image.fromarray(
+                    np.clip(arr * VNEITREK_BAKE, 0, 255).astype(np.uint8))
+        else:
+            # Однотонная текстура (софт-топ): цвет задаётся прямо здесь.
+            im = Image.new('RGB', (8, 8), name)
+            opaque = True
+        if opaque:
+            im = im.convert('RGB')
+            buf = io.BytesIO()
+            im.save(buf, format='JPEG', quality=88)
+            mime = 'image/jpeg'
+        else:
+            buf = io.BytesIO()
+            im.save(buf, format='PNG')
+            mime = 'image/png'
+        bv = add(np.frombuffer(buf.getvalue(), np.uint8))
+        images.append({'bufferView': bv, 'mimeType': mime})
+        textures.append({'sampler': 0, 'source': len(images) - 1})
+        tex_index[key] = len(textures) - 1
+        return tex_index[key]
 
-    prims = []
+    # примитивы раскладываются по мешам: нода 0 — кузов, ноды 1..4 — колёса
+    # (локальные координаты, центр в нуле; игра вращает их вокруг X).
+    mesh_prims = {}
     for g in groups:
+        widx = g.get('wheel_idx', -1)
+        mesh_i = 0 if widx < 0 else widx + 1
         v, F, N = g['V'], g['F'], g['N']
         ti = get_tex(g['tex'])
         for start in range(0, len(F), MAX_FACES):
@@ -219,7 +349,12 @@ def write_glb(groups):
             au = acc(uv, 5126, 'VEC2')
             attrs = {'POSITION': ap, 'NORMAL': an, 'TEXCOORD_0': au}
             r, gg, b, aa = g['factor']
-            mat = {'name': g['name'],
+            # Стекло и тент — тонкие двусторонние поверхности (видимы с двух
+            # сторон). flame_3d сейчас грани не отсекает (CullMode.none), но
+            # doubleSided корректен для таких материалов на случай, если в
+            # ренкере появится back-face culling.
+            ds = ('okna' in g['name']) or g['name'].endswith('-soft')
+            mat = {'name': g['name'], 'doubleSided': ds,
                    'pbrMetallicRoughness': {
                        'baseColorTexture': {'index': ti},
                        'baseColorFactor': [r, gg, b, aa],
@@ -228,8 +363,9 @@ def write_glb(groups):
             mi = len(materials) - 1
             idx = acc(np.arange(len(Fc) * 3, dtype=np.uint32), 5125,
                       'SCALAR')
-            prims.append({'attributes': attrs, 'indices': idx,
-                          'material': mi, 'mode': 4})
+            mesh_prims.setdefault(mesh_i, []).append(
+                {'attributes': attrs, 'indices': idx,
+                 'material': mi, 'mode': 4})
 
     offs = 0
     bufferViews = []
@@ -239,12 +375,22 @@ def write_glb(groups):
         offs += len(c)
     buffer = b''.join(chunks)
 
+    nwheel = int(max([g.get('wheel_idx', -1) for g in groups],
+                     default=-1)) + 1
+    nodes = [{'mesh': 0, 'name': 'uaz469'}]
+    meshes = [{'name': 'uaz469', 'primitives': mesh_prims.get(0, [])}]
+    for wi in range(nwheel):
+        wp = mesh_prims.get(wi + 1)
+        if not wp:
+            continue
+        meshes.append({'name': 'wheel_%d' % wi, 'primitives': wp})
+        nodes.append({'mesh': len(meshes) - 1, 'name': 'wheel_%d' % wi})
     gltf = {
         'asset': {'version': '2.0', 'generator': 'build_uaz469_glb'},
         'scene': 0,
-        'scenes': [{'nodes': [0]}],
-        'nodes': [{'mesh': 0, 'name': 'uaz469'}],
-        'meshes': [{'name': 'uaz469', 'primitives': prims}],
+        'scenes': [{'nodes': list(range(len(nodes)))}],
+        'nodes': nodes,
+        'meshes': meshes,
         'materials': materials,
         'accessors': accessors,
         'bufferViews': bufferViews,
@@ -263,9 +409,10 @@ def write_glb(groups):
         fh.write(js)
         fh.write(struct.pack('<II', len(buffer), 0x004E4942))
         fh.write(buffer)
-    print('-> %s (%.2f MB), %d prims, %d faces' % (
-        OUT, os.path.getsize(OUT) / 1e6, len(prims),
-        sum(len(g['F']) for g in groups)), flush=True)
+    print('-> %s (%.2f MB), %d prims, %d faces, %d нод' % (
+        OUT, os.path.getsize(OUT) / 1e6,
+        sum(len(p) for p in mesh_prims.values()),
+        sum(len(g['F']) for g in groups), len(nodes)), flush=True)
 
 
 def render_check(groups):
@@ -290,6 +437,9 @@ def render_check(groups):
         light /= np.linalg.norm(light)
         for g in groups:
             v, F, N = g['V'], g['F'], g['N']
+            roff = g.get('roff')
+            if roff is not None:
+                v = v + roff  # колёса в локальных координатах — на место
             Vx = (v @ right * kx + 0.5) * W
             Vy = (0.5 - v @ upv * ky) * H
             ctr = v[F].mean(1)
@@ -300,7 +450,15 @@ def render_check(groups):
             shade = np.clip(N[vis] @ light, 0.15, 1.0)
             order = np.argsort(dv)
             if g['tex'] is not None:
-                im = Image.open(os.path.join(DIR, g['tex']))
+                if isinstance(g['tex'], str):
+                    im = Image.open(os.path.join(DIR, g['tex']))
+                    if 'okna' in g['tex']:
+                        arr = np.asarray(im.convert('RGB'), np.float32)
+                        im = Image.fromarray(
+                            np.clip(arr * GLASS_BAKE, 0, 255).astype(
+                                np.uint8))
+                else:
+                    im = Image.new('RGB', (8, 8), g['tex'])
                 a = np.asarray(im.convert('RGBA'), np.uint8)
                 th, tw = a.shape[:2]
                 for i in order:

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Цвет подложки адаптивной иконки: белый, как фон логотипа
+     (Boosted-Moscow Mayhem.jpeg), 14 дек 2026. -->
+<resources>
+    <color name="ic_launcher_background">#FBFBFB</color>
+</resources>
