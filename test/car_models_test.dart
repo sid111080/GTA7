@@ -22,13 +22,13 @@ void main() {
     }
   });
 
-  test('Mustang — каталожная модель (mustang2) со своими колёсами', () {
-    // Раньше — процедурная модель с игровыми колёсами-цилиндрами; теперь
-    // Normalized copy of the catalog model from
-    // assets/models/Ford Mustang /model.obj (tool/process_mustang.py),
-    // its own wheels are in the geometry.
+  test('Mustang — каталожная модель (GLB) со своими колёсами', () {
+    // Раньше — процедурная модель с игровыми колёсами-цилиндрами, потом
+    // Normalized OBJ (tool/process_mustang.py); с 14 дек — GLB-копия
+    // каталожной модели (tool/build_mustang_glb.py), свои колёса в
+    // геометрии, текстуры в MTL.
     expect(mustang.ownWheels, isTrue);
-    expect(mustang.objFile, 'traffic/mustang2.obj');
+    expect(mustang.objFile, 'traffic/mustang.glb');
     expect(mustang.wheelPositions, isEmpty);
   });
 }

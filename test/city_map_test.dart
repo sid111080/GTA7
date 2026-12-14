@@ -55,9 +55,14 @@ void main() {
       }
     });
 
-    test('по одному коллизионному боксу на здание', () {
+    test('по одному коллизионному боксу на здание плюс футпринт башни', () {
       final city = CityMap.generate(seed: 3);
-      expect(city.collisionBoxes, hasLength(city.buildings.length));
+      // С 13 дек в центре карты Сталинская высотка: её футпринт
+      // towerCollision добавляется к боксам зданий в generate().
+      expect(
+        city.collisionBoxes,
+        hasLength(city.buildings.length + CityMap.towerCollision.length),
+      );
     });
   });
 

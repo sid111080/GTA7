@@ -9,10 +9,15 @@ import 'package:moscow_gta/game/world/city_map.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
+  // Спавн игры (moscow_game.dart): точка тротуара (16, ·, -16). (0,0) больше
+  // не годится: в центре карты стоит Сталинская высотка и её футпринт
+  // towerCollision (25×45 m) держит игрока внутри.
+  final Vector3 spawn = Vector3(16, 0, -16);
+
   Player makePlayer() => Player(
     input: InputSystem(),
     city: CityMap.generate(seed: 1),
-    startPosition: Vector3.zero(),
+    startPosition: spawn,
   );
 
   test('ввод пересчитывается относительно камеры: W уводит вдаль от камеры', () {
@@ -24,8 +29,8 @@ void main() {
 
     player.update(0.016);
 
-    expect(player.position.x, greaterThan(0));
-    expect(player.position.z, closeTo(0, 1e-9));
+    expect(player.position.x, greaterThan(spawn.x));
+    expect(player.position.z, closeTo(spawn.z, 1e-9));
     expect(player.facing, closeTo(pi / 2, 1e-9));
   });
 
@@ -37,8 +42,8 @@ void main() {
     player.update(0.016);
 
     // Экранно-право при h = pi/2 — это +Z (право = (-cos h, sin h) = (0, 1)).
-    expect(player.position.z, greaterThan(0));
-    expect(player.position.x, closeTo(0, 1e-9));
+    expect(player.position.z, greaterThan(spawn.z));
+    expect(player.position.x, closeTo(spawn.x, 1e-9));
   });
 
   test('без камеры (cameraHeading = null) ввод не пересчитывается', () {
@@ -48,7 +53,7 @@ void main() {
     player.update(0.016);
 
     // Старое поведение: W — в -Z мира.
-    expect(player.position.z, lessThan(0));
-    expect(player.position.x, closeTo(0, 1e-9));
+    expect(player.position.z, lessThan(spawn.z));
+    expect(player.position.x, closeTo(spawn.x, 1e-9));
   });
 }
