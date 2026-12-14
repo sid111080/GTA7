@@ -94,10 +94,20 @@ class Car extends Component3D {
       // Тени-плиты под машинами убраны по просьбе игрока: смотрелось плохо.
     ];
 
+    // Волга: ноды wheel_* в GLB кузова; ось запалена в translation ноды.
+    // Вращаем transform ноды каждый кадр (тот же путь, что у анимаций).
+    final modelWheelNodes = <(ModelNode, Vector3)>[];
+    for (final n in bodyModel.nodes.values) {
+      if ((n.name ?? '').startsWith('wheel')) {
+        modelWheelNodes.add((n, n.transform.getTranslation()));
+      }
+    }
+
     return Car._(
       model: model,
       wheels: wheels,
       visuals: visuals,
+      modelWheelNodes: modelWheelNodes,
       position: position,
       heading: heading,
     );
@@ -107,9 +117,14 @@ class Car extends Component3D {
     required this.model,
     required this.wheels,
     required List<Component3D> visuals,
+    this.modelWheelNodes = const <(ModelNode, Vector3)>[],
     Vector3? position,
     this.heading = 0,
   }) : super(position: position ?? Vector3.zero(), children: visuals);
+
+  /// Ноды wheel_* из GLB кузова + переводы осей (Волга, 14 дек 2026):
+  /// каждый кадр transform = T(ось) × rotateX(spin).
+  final List<(ModelNode, Vector3)> modelWheelNodes;
 
   /// Модель машины (форма кузова, цвета, название).
   final CarModelSpec model;
@@ -320,6 +335,15 @@ class Car extends Component3D {
         Quaternion.axisAngle(Vector3(1, 0, 0), _wheelSpin) * _wheelOrient;
     for (final MeshComponent wheel in wheels) {
       wheel.rotation.setFrom(combined);
+    }
+
+    // Колёса-модели (ноды wheel_*): transform = перевод оси × rotateX.
+    // processNode читает transform каждый кадр — как у скелетных анимаций.
+    for (final (node, axle) in modelWheelNodes) {
+      node.transform
+        ..setIdentity()
+        ..setTranslation(axle)
+        ..rotateX(_wheelSpin);
     }
   }
 }

@@ -7,8 +7,8 @@ import '../game/systems/input_system.dart';
 import 'minimap.dart';
 
 /// HUD поверх 3D-сцены: верхняя панель (счёт, здоровье, статус миссии,
-/// таймер), экранный джойстик слева снизу, кнопка посадки справа снизу и
-/// экран завершения миссии.
+/// таймер), экранный джойстик справа снизу, кнопка посадки/высадки слева
+/// снизу (требование игрока 14 дек 2026) и экран завершения миссии.
 ///
 /// Реализован обычными Flutter-виджетами в [Stack] поверх игрового виджета —
 /// не внутри 3D-сцены, как требует план проекта. Состояние миссии виджеты
@@ -36,22 +36,22 @@ class Hud extends StatelessWidget {
           right: 12,
           child: Minimap(game: game),
         ),
-        // Виртуальный джойстик слева снизу.
-        Positioned(
-          left: 24,
-          bottom: 24,
-          child: _Joystick(input: game.input),
-        ),
-        // Кнопка посадки/высадки справа снизу (напротив джойстика).
+        // Виртуальный джойстик справа снизу (требование игрока 14 дек 2026).
         Positioned(
           right: 24,
           bottom: 24,
+          child: _Joystick(input: game.input),
+        ),
+        // Кнопка посадки/высадки слева снизу — физическая кнопка «E».
+        Positioned(
+          left: 24,
+          bottom: 16,
           child: _EnterExitButton(game: game),
         ),
         // Клаксон над кнопкой посадки/высадки.
         Positioned(
-          right: 32,
-          bottom: 100,
+          left: 51,
+          bottom: 205,
           child: _HornButton(game: game),
         ),
         // Настройки под мини-картой.
@@ -230,9 +230,10 @@ class _JoystickState extends State<_Joystick> {
   }
 }
 
-/// Кнопка посадки/высадки из машины. Периодически опрашивает состояние игры
-/// через [Timer], чтобы показывать актуальную надпись «Сесть [E]» / «Выйти [E]»
-/// или скрываться, когда рядом нет машины и игрок не за рулём.
+/// Кнопка посадки/высадки из машины в виде физической кнопки «E» (синяя
+/// «ВХОД/ENTER/GET IN», красная «ВЫХОД/EXIT/GET OUT» — по референсу игрока
+/// 14 дек 2026). Периодически опрашивает состояние игры через [Timer] и
+/// скрывается, когда рядом нет машины и игрок не за рулём.
 class _EnterExitButton extends StatefulWidget {
   const _EnterExitButton({required this.game});
 
@@ -274,31 +275,102 @@ class _EnterExitButtonState extends State<_EnterExitButton> {
     }
 
     return GestureDetector(
-      onTap: game.toggleEnterExit,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 16),
-        decoration: BoxDecoration(
-          color: driving ? const Color(0xFFC0392B) : const Color(0xFF2E7D32),
-          borderRadius: BorderRadius.circular(16),
-          boxShadow: const [
-            BoxShadow(
-              color: Colors.black38,
-              blurRadius: 8,
-              offset: Offset(0, 3),
+      onTap: () => game.toggleEnterExit(source: 'tap'),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(driving ? 'ВЫХОД' : 'ВХОД', style: _labelStyle(16)),
+          const SizedBox(height: 6),
+          SizedBox(
+            width: 110,
+            height: 110,
+            child: Stack(
+              alignment: Alignment.center,
+              children: [
+                CustomPaint(
+                  size: const Size.square(110),
+                  painter: _PhysicalEButtonPainter(driving: driving),
+                ),
+                Text(
+                  'E',
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 46,
+                    fontWeight: FontWeight.bold,
+                    shadows: const [
+                      Shadow(
+                        color: Colors.black38,
+                        blurRadius: 4,
+                        offset: Offset(0, 2),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
             ),
-          ],
-        ),
-        child: Text(
-          driving ? 'Выйти [E]' : 'Сесть [E]',
-          style: const TextStyle(
-            color: Colors.white,
-            fontSize: 20,
-            fontWeight: FontWeight.bold,
           ),
-        ),
+          const SizedBox(height: 6),
+          Text(driving ? 'EXIT' : 'ENTER', style: _labelStyle(13)),
+          Text(driving ? 'GET OUT' : 'GET IN', style: _labelStyle(13)),
+        ],
       ),
     );
   }
+}
+
+/// Подпись вокруг физической кнопки: белый текст с тёмной тенью — читаемо
+/// и на светлом асфальте, и на тёмном фоне.
+TextStyle _labelStyle(double size) {
+  return TextStyle(
+    color: Colors.white,
+    fontSize: size,
+    fontWeight: FontWeight.bold,
+    shadows: const [
+      Shadow(color: Colors.black87, blurRadius: 6, offset: Offset(0, 1)),
+    ],
+  );
+}
+
+/// Рисует физическую кнопку «E» по референсу: серое пластиковое основание,
+/// цветной купол (синий = вход, красный = выход) и белое кольцо.
+class _PhysicalEButtonPainter extends CustomPainter {
+  const _PhysicalEButtonPainter({required this.driving});
+
+  final bool driving;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final Offset c = size.center(Offset.zero);
+    final double r = size.width / 2;
+    final Paint base = Paint()
+      ..shader = const RadialGradient(
+        colors: [Color(0xFFEDEDED), Color(0xFFB7B7B7)],
+        center: Alignment(-0.3, -0.4),
+        radius: 1.0,
+      ).createShader(Rect.fromCircle(center: c, radius: r));
+    canvas.drawCircle(c, r, base);
+
+    final double rr = r * 0.78;
+    final Paint cap = Paint()
+      ..shader = RadialGradient(
+        colors: driving
+            ? const [Color(0xFFD9645A), Color(0xFFA93F38)]
+            : const [Color(0xFF5B8BD6), Color(0xFF3565AE)],
+        center: const Alignment(-0.25, -0.35),
+        radius: 1.1,
+      ).createShader(Rect.fromCircle(center: c, radius: rr));
+    canvas.drawCircle(c, rr, cap);
+
+    final Paint ring = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = r * 0.075
+      ..color = Colors.white;
+    canvas.drawCircle(c, rr * 0.82, ring);
+  }
+
+  @override
+  bool shouldRepaint(_PhysicalEButtonPainter old) =>
+      old.driving != driving;
 }
 
 /// Кнопка клаксона (гудок по тапу; на клавиатуре — H).

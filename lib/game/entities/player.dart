@@ -7,6 +7,7 @@ import 'package:flame_3d/resources.dart';
 import 'package:flutter/material.dart' show Color;
 
 import '../systems/input_system.dart';
+import 'car.dart';
 import '../world/character_model.dart';
 import '../world/city_map.dart';
 import '../world/facade.dart' show srgbToLinear;
@@ -215,7 +216,9 @@ class Player extends Component3D {
 
   /// Направление, куда смотрит модель (угол вокруг Y, радианы): «морда» =
   /// (sin facing, cos facing). Камера от третьего лица встаёт позади по нему.
-  double facing = 0;
+  // 14 дек 2026: лицом на -Z — к дороге, где на старте стоят Волга и
+  // ВАЗ-2101, чтобы камера от третьего лица сразу показывала их.
+  double facing = pi;
 
   /// Угол камеры для пересчёта ввода: «вверх» (W / джойстик вверх) должен
   /// уводить вдаль от камеры. Выставляется игрой каждый кадр; когда null —
@@ -469,6 +472,9 @@ class Player extends Component3D {
 
   /// Перемещение с раздельной проверкой осей: так игрок скользит вдоль стен,
   /// а не застревает при диагональном ударе.
+  /// Машины для коллизии кузовом (игра назначает после создания машин).
+  List<Car> carColliders = const <Car>[];
+
   void _moveWithCollisions(double vx, double vz, double dt) {
     double nextX = position.x + vx * dt;
     double nextZ = position.z + vz * dt;
@@ -477,10 +483,19 @@ class Player extends Component3D {
     nextX = nextX.clamp(city.minX + radius, city.maxX - radius);
     nextZ = nextZ.clamp(city.minZ + radius, city.maxZ - radius);
 
-    if (!_collides(nextX, position.z)) {
+    // Если игрок СЕЙЧАС внутри OBB машины (например, сразу после выхода —
+    // его ставят внутрь кузова), не блокируем ход, иначе застрянет в машине.
+    bool stuckInCar = false;
+    for (final Car c in carColliders) {
+      if (_carOverlaps(c, position.x, position.z)) {
+        stuckInCar = true;
+        break;
+      }
+    }
+    if (stuckInCar || !_collides(nextX, position.z)) {
       position.x = nextX;
     }
-    if (!_collides(position.x, nextZ)) {
+    if (stuckInCar || !_collides(position.x, nextZ)) {
       position.z = nextZ;
     }
   }
@@ -493,6 +508,27 @@ class Player extends Component3D {
         return true;
       }
     }
+    // Машины: MIA не проходит сквозь кузова (14 дек 2026).
+    for (final Car car in carColliders) {
+      if (_carOverlaps(car, x, z)) {
+        return true;
+      }
+    }
     return false;
+  }
+
+  /// Попадает ли точка (x, z) в OBB машины, расширенный на радиус игрока.
+  /// Конвенция heading как у Car: поворот вокруг Y, морда в +Z.
+  bool _carOverlaps(Car car, double x, double z) {
+    final halfW = car.model.shadowSize.x / 2 + radius;
+    final halfL = car.model.shadowSize.z / 2 + radius;
+    final dx = x - car.position.x;
+    final dz = z - car.position.z;
+    final cosH = cos(car.heading);
+    final sinH = sin(car.heading);
+    // Смещение в локальной системе машины (обратный поворот на -heading).
+    final lx = dx * cosH - dz * sinH;
+    final lz = dx * sinH + dz * cosH;
+    return lx.abs() <= halfW && lz.abs() <= halfL;
   }
 }

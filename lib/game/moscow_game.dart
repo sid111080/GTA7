@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:math';
 
+import 'package:flutter/foundation.dart';
+
 import 'package:flame/input.dart';
 import 'package:flame_3d/camera.dart';
 import 'package:flame_3d/components.dart';
@@ -308,42 +310,63 @@ class MoscowGame extends FlameGame3D<World3D, FollowCamera3D>
       }
     }
 
-    final kenworthSpot = randomCitySpot();
-    final amxSpot = randomCitySpot();
-    final polaraSpot = randomCitySpot();
-    final buickSpot = randomCitySpot();
-    final pickupSpot = randomCitySpot();
-    final busSpot = randomCitySpot();
-    final benzovozSpot = randomCitySpot();
-    final chevroletSpot = randomCitySpot();
-    final zilSpot = randomCitySpot();
-    final fireSpot = randomCitySpot();
+    // 14 дек 2026 (требование игрока): Мустанг, обе полиции и Buick —
+    // убрать в ДАЛЬНИЕ точки города (>=70 м от спавна героя 16,-16),
+    // чтобы не попадались под руку у высотки.
+    ({Vector3 pos, double heading}) distantSpot() {
+      while (true) {
+        final s = randomCitySpot();
+        if ((s.pos - Vector3(16, 0, -16)).length >= 70) return s;
+      }
+    }
+
+    // 14 дек 2026 (требование игрока): на старте ровно две машины (Волга +
+    // ВАЗ-2101), поэтому ВСЕ тайники — дальние (>=70 м от спавна), включая
+    // ZIL [0]: ничего лишнего у героя не появляется.
+    final kenworthSpot = distantSpot();
+    final amxSpot = distantSpot();
+    final polaraSpot = distantSpot();
+    final interceptorSpot = distantSpot();
+    final buickSpot = distantSpot();
+    final pickupSpot = distantSpot();
+    final busSpot = distantSpot();
+    final benzovozSpot = distantSpot();
+    final chevroletSpot = distantSpot();
+    final zilSpot = distantSpot();
+    final fireSpot = distantSpot();
+
+    // 14 дек 2026 (требование игрока): около героя — Волга [19] и ВАЗ-2101
+    // [7] на улице z=-26. Прочие фиксированные машины — в дальних тайниках (>=70 м
+    // от спавна 16,-16): Москвич [5], УАЗ-469 [20], Мустанг [6], Polara [2],
+    // VAZ-2013 [15], Нива [17], Buick [18], Буханка [12]. ВНИМАНИЕ: порядок
+    // carModels НЕ совпадает с порядком определения спецификаций в файле!
+    final scatterSpots = <int, ({Vector3 pos, double heading})>{
+      for (final i in const <int>[5, 20, 6, 2, 15, 17, 18, 12])
+        i: distantSpot(),
+    };
 
     final parked = <Car>[
-      // Южная сторона улицы z=-26: heading pi/2 = +X (вдоль улицы).
-      carFor(carModels[7], position: Vector3(-16, 0, -24), heading: pi / 2),
-      carFor(carModels[5], position: Vector3(-8, 0, -24), heading: pi / 2),
-      carFor(carModels[17], position: Vector3(8, 0, -24), heading: pi / 2),
-      // УАЗ-469 (военный) — новинка 13 дек 2026, в кольце у высотки.
-      carFor(carModels[20], position: Vector3(16, 0, -24), heading: pi / 2),
-      // Северная сторона улицы z=+26: heading -pi/2 = -X.
-      carFor(carModels[19], position: Vector3(-16, 0, 24), heading: -pi / 2),
-      carFor(carModels[15], position: Vector3(-8, 0, 24), heading: -pi / 2),
-      carFor(carModels[6], position: Vector3(8, 0, 24), heading: -pi / 2),
-      carFor(carModels[16], position: Vector3(16, 0, 24), heading: -pi / 2),
-      // Западная сторона улицы x=-26: heading 0 = +Z.
-      carFor(carModels[9], position: Vector3(-24, 0, -8), heading: 0),
-      carFor(carModels[3], position: Vector3(-24, 0, 8), heading: 0),
-      // Восточная сторона улицы x=+26: heading pi = -Z.
-      carFor(carModels[12], position: Vector3(24, 0, 0), heading: pi),
+      // 14 дек 2026 (требование игрока): Волга [19] и ВАЗ-2101 [7] — рядом
+      // на южной (свободной от трафика) полосе улицы z=-26 (трафик кольца
+      // идёт по z=-24.8), в ~11-12 м от спавна героя (16,-16). Heading
+      // pi/2 = морда на +X.
+      carFor(carModels[19], position: Vector3(11, 0, -27.2), heading: pi / 2),
+      carFor(carModels[7], position: Vector3(16.5, 0, -27.2), heading: pi / 2),
+      // Все прочие фиксированные машины — в дальних тайниках (scatterSpots).
+      for (final e in scatterSpots.entries)
+        carFor(carModels[e.key],
+            position: e.value.pos, heading: e.value.heading),
       // Тайники в случайных точках города — найти и погонять.
       carFor(carModels[14],
           position: kenworthSpot.pos, heading: kenworthSpot.heading),
       carFor(carModels[11],
           position: amxSpot.pos, heading: amxSpot.heading),
-      carFor(carModels[2],
+      // 14 дек 2026: Мустанг и обе полиции — убрать в город (тайники).
+      carFor(carModels[3],
           position: polaraSpot.pos, heading: polaraSpot.heading),
-      carFor(carModels[18],
+      carFor(carModels[9],
+          position: interceptorSpot.pos, heading: interceptorSpot.heading),
+      carFor(carModels[16],
           position: buickSpot.pos, heading: buickSpot.heading),
       carFor(carModels[13],
           position: pickupSpot.pos, heading: pickupSpot.heading),
@@ -358,16 +381,22 @@ class MoscowGame extends FlameGame3D<World3D, FollowCamera3D>
       carFor(carModels[4], position: fireSpot.pos, heading: fireSpot.heading),
     ];
 
-    // Трафик: только Жигули [7] на внутреннем кольце (±26), старт у
-    // перекрёстка (26,-26) — не у спавна.
-    final trafficCars = <Car>[
-      carFor(carModels[7]),
-    ];
-    traffic = TrafficSystem(cars: trafficCars);
-    traffic.placeCar(trafficCars[0], 0, 2);
+    // 14 дек 2026 (требование игрока): трафик убран — Жигули [7] трафика
+    // были вторым экземпляром припаркованной 2101 на той же улице. На
+    // старте остаётся ровно Волга [19] + ВАЗ-2101 [7]; TrafficSystem с
+    // пустым списком безвреден (update просто обходит пусто).
+    traffic = TrafficSystem(cars: const <Car>[]);
 
-    cars = <Car>[...parked, ...trafficCars];
+    cars = <Car>[...parked];
+
+    // Мир полностью собран — можно прятать заставку загрузки.
+    worldLoaded.complete();
   }
+
+  /// Завершается, когда мир и все машины полностью загружены (позже, чем
+  /// bool [worldReady] для HUD); main.dart убирает заставку (BMM_best.jpeg)
+  /// по этому сигналу.
+  final Completer<void> worldLoaded = Completer<void>();
 
   /// Собирает статичную геометрию города, игрока, машины и освещение в мире.
   /// [manSkin] — скинованный man2.glb для пешеходов; [girlSkin] — второй
@@ -562,6 +591,9 @@ class MoscowGame extends FlameGame3D<World3D, FollowCamera3D>
       sound.engineOff();
     }
 
+    // MIA не проходит сквозь машины: отдаём игроку список машин.
+    player.carColliders = cars;
+
     // Трафик обновляет (и шагает) машины с aiControlled = true.
     traffic.update(dt, cars, city);
 
@@ -654,8 +686,12 @@ class MoscowGame extends FlameGame3D<World3D, FollowCamera3D>
   }
 
   /// Посадка в ближайшую машину / высадку из текущей. Вызывается по клавише E
-  /// и экранной кнопкой HUD.
-  void toggleEnterExit() {
+  /// и экранной кнопкой HUD. [source] — только для отладочных логов.
+  void toggleEnterExit({String source = '?'}) {
+    debugPrint('enterExit: source=$source driving=$isDriving '
+        'near=${_nearCar?.model.name ?? '-'} '
+        'ppos=${player.position.x.toStringAsFixed(1)},'
+        '${player.position.z.toStringAsFixed(1)}');
     final Car? driven = playerCar;
     if (driven != null) {
       // Выход: ставим игрока сбоку от машины, машина останавливается.
@@ -699,7 +735,7 @@ class MoscowGame extends FlameGame3D<World3D, FollowCamera3D>
     // срабатывает только на первичном нажатии, а не при удержании.
     if (event is KeyDownEvent &&
         event.logicalKey == LogicalKeyboardKey.keyE) {
-      toggleEnterExit();
+      toggleEnterExit(source: 'keyE');
       return KeyEventResult.handled;
     }
 
