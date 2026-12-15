@@ -120,7 +120,33 @@ class Car extends Component3D {
     this.modelWheelNodes = const <(ModelNode, Vector3)>[],
     Vector3? position,
     this.heading = 0,
-  }) : super(position: position ?? Vector3.zero(), children: visuals);
+  })  : _visuals = visuals,
+        super(position: position ?? Vector3.zero(), children: visuals);
+
+  /// Визуальные части (кузов + колёса + колпаки): хранятся, чтобы
+  /// [setHidden] мог убирать их из дерева и возвращать обратно.
+  final List<Component3D> _visuals;
+
+  bool _hidden = false;
+
+  /// Скрыть/показать визуал машины (дистанционное отсечение 15 дек 2026
+  /// для слабых GPU): части убираются из дерева и запоминаются, при
+  /// показе возвращаются обратно. Тень отдельная — не участвует.
+  void setHidden(bool hidden) {
+    if (hidden == _hidden) {
+      return;
+    }
+    _hidden = hidden;
+    if (hidden) {
+      for (final part in _visuals) {
+        part.removeFromParent();
+      }
+    } else {
+      for (final part in _visuals) {
+        add(part);
+      }
+    }
+  }
 
   /// Ноды wheel_* из GLB кузова + переводы осей (Волга, 14 дек 2026):
   /// каждый кадр transform = T(ось) × rotateX(spin).

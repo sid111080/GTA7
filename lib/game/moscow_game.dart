@@ -270,19 +270,11 @@ class MoscowGame extends FlameGame3D<World3D, FollowCamera3D>
           heading: heading,
         );
 
-    // Расстановка 13 дек 2026 (требование игрока):
-    //  * Кольцом вокруг Сталинской высотки в центре карты — 11 машин:
-    //    юг/север улиц ±26 по 4, запад — 2, восток — 1. Мордами наружу от
-    //    башни; кузовы прижаты к краю проезжей части (±2 от центра улицы
-    //    ±26), коллизии башни — CityMap.towerCollision (±12.5 / ±22.5).
-    //  * В СЛУЧАЙНЫЕ точки города («найди и погоняй») — 10 машин: Kenworth,
-    //    AMC AMX, Dodge Polara police, Buick, полицейский пикап, школьный
-    //    автобус, бензовоз, Chevrolet, ZIL аварийной, ZIL пожарный.
-    //    Случайное место: улица из сетки ±26/±52/±78, вдоль неё прижат к
-    //    краю проезжей части (±2 от центра улицы), вдоль — середина между
-    //    двумя перекрёстками (|координата|>=20). Между точками >= 14 м.
-    //  * Трафик: только Жигули [7] на внутреннем кольце ±26 — остальные
-    //    машины из трафика убраны в тайники по требованию игрока.
+    // Расстановка 15 дек 2026 (требование игрока): в игре остались ЧЕТЫРЕ
+    // модели — ГАЗ-24 «Волга», ВАЗ-2101 зелёная, ВАЗ-2107, УАЗ-452 police;
+    // остальные убраны из игры пока (файлы на диске и в git-истории).
+    // Две машины у спавна (Волга + ВАЗ-2101 на южной улице z=-26), ещё
+    // две — в дальних тайниках (>=70 м от спавна 16,-16).
     final rnd = Random();
     const centers = <double>[-78, -52, -26, 26, 52, 78];
     double midBetween() {
@@ -320,65 +312,18 @@ class MoscowGame extends FlameGame3D<World3D, FollowCamera3D>
       }
     }
 
-    // 14 дек 2026 (требование игрока): на старте ровно две машины (Волга +
-    // ВАЗ-2101), поэтому ВСЕ тайники — дальние (>=70 м от спавна), включая
-    // ZIL [0]: ничего лишнего у героя не появляется.
-    final kenworthSpot = distantSpot();
-    final amxSpot = distantSpot();
-    final polaraSpot = distantSpot();
-    final interceptorSpot = distantSpot();
-    final buickSpot = distantSpot();
-    final pickupSpot = distantSpot();
-    final busSpot = distantSpot();
-    final benzovozSpot = distantSpot();
-    final chevroletSpot = distantSpot();
-    final zilSpot = distantSpot();
-    final fireSpot = distantSpot();
-
-    // 14 дек 2026 (требование игрока): около героя — Волга [19] и ВАЗ-2101
-    // [7] на улице z=-26. Прочие фиксированные машины — в дальних тайниках (>=70 м
-    // от спавна 16,-16): Москвич [5], УАЗ-469 [20], Мустанг [6], Polara [2],
-    // VAZ-2013 [15], Нива [17], Buick [18], Буханка [12]. ВНИМАНИЕ: порядок
-    // carModels НЕ совпадает с порядком определения спецификаций в файле!
-    final scatterSpots = <int, ({Vector3 pos, double heading})>{
-      for (final i in const <int>[5, 20, 6, 2, 15, 17, 18, 12])
-        i: distantSpot(),
-    };
+    // 15 дек 2026 (требование игрока): у спавна по-прежнему ровно две
+    // машины (Волга + ВАЗ-2101 на южной улице z=-26, ~11-12 м от спавна
+    // героя 16,-16); ещё две — в дальних тайниках (>=70 м от спавна),
+    // чтобы у высотки не появлялось ничего лишнего.
+    final s1 = distantSpot();
+    final s2 = distantSpot();
 
     final parked = <Car>[
-      // 14 дек 2026 (требование игрока): Волга [19] и ВАЗ-2101 [7] — рядом
-      // на южной (свободной от трафика) полосе улицы z=-26 (трафик кольца
-      // идёт по z=-24.8), в ~11-12 м от спавна героя (16,-16). Heading
-      // pi/2 = морда на +X.
-      carFor(carModels[19], position: Vector3(11, 0, -27.2), heading: pi / 2),
-      carFor(carModels[7], position: Vector3(16.5, 0, -27.2), heading: pi / 2),
-      // Все прочие фиксированные машины — в дальних тайниках (scatterSpots).
-      for (final e in scatterSpots.entries)
-        carFor(carModels[e.key],
-            position: e.value.pos, heading: e.value.heading),
-      // Тайники в случайных точках города — найти и погонять.
-      carFor(carModels[14],
-          position: kenworthSpot.pos, heading: kenworthSpot.heading),
-      carFor(carModels[11],
-          position: amxSpot.pos, heading: amxSpot.heading),
-      // 14 дек 2026: Мустанг и обе полиции — убрать в город (тайники).
-      carFor(carModels[3],
-          position: polaraSpot.pos, heading: polaraSpot.heading),
-      carFor(carModels[9],
-          position: interceptorSpot.pos, heading: interceptorSpot.heading),
-      carFor(carModels[16],
-          position: buickSpot.pos, heading: buickSpot.heading),
-      carFor(carModels[13],
-          position: pickupSpot.pos, heading: pickupSpot.heading),
-      carFor(carModels[10],
-          position: busSpot.pos, heading: busSpot.heading),
-      carFor(carModels[1],
-          position: benzovozSpot.pos, heading: benzovozSpot.heading),
-      carFor(carModels[8],
-          position: chevroletSpot.pos, heading: chevroletSpot.heading),
-      carFor(carModels[0],
-          position: zilSpot.pos, heading: zilSpot.heading),
-      carFor(carModels[4], position: fireSpot.pos, heading: fireSpot.heading),
+      carFor(volga24, position: Vector3(11, 0, -27.2), heading: pi / 2),
+      carFor(vazGreen, position: Vector3(16.5, 0, -27.2), heading: pi / 2),
+      carFor(vaz2107, position: s1.pos, heading: s1.heading),
+      carFor(uaz452Police, position: s2.pos, heading: s2.heading),
     ];
 
     // 14 дек 2026 (требование игрока): трафик убран — Жигули [7] трафика
@@ -599,6 +544,19 @@ class MoscowGame extends FlameGame3D<World3D, FollowCamera3D>
 
     // Остальные машины (паркованные + машина игрока) шагает игра.
     final Car? driven = playerCar;
+    // Дистанционное отсечение (15 дек 2026, слабые GPU): машины дальше
+    // cullRadius м от игрока не рисуются — экономия draw calls и fill на
+    // слабых смартфонах; при подходе машина появляется снова.
+    const cullRadius = 60.0;
+    for (final Car c in cars) {
+      if (c == driven) {
+        c.setHidden(false);
+        continue;
+      }
+      final dx = c.position.x - player.position.x;
+      final dz = c.position.z - player.position.z;
+      c.setHidden(dx * dx + dz * dz > cullRadius * cullRadius);
+    }
     for (final Car car in cars) {
       if (car.aiControlled) {
         continue; // уже шагована трафиком

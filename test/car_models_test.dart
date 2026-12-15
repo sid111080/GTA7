@@ -22,13 +22,15 @@ void main() {
     }
   });
 
-  test('Mustang — каталожная модель (GLB) со своими колёсами', () {
-    // Раньше — процедурная модель с игровыми колёсами-цилиндрами, потом
-    // Normalized OBJ (tool/process_mustang.py); с 14 дек — GLB-копия
-    // каталожной модели (tool/build_mustang_glb.py), свои колёса в
-    // геометрии, текстуры в MTL.
-    expect(mustang.ownWheels, isTrue);
-    expect(mustang.objFile, 'traffic/mustang.glb');
-    expect(mustang.wheelPositions, isEmpty);
+  test('список машин — ровно четыре имени (15 дек 2026)', () {
+    expect(
+      carModels.map((m) => m.name).toList(),
+      <String>[
+        'ГАЗ-24 Волга',
+        'ВАЗ-2101 «Жигули» (зелёная)',
+        'VAZ-2107',
+        'УАЗ-452 «Буханка» (полиция)',
+      ],
+    );
   });
 }

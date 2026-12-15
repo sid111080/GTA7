@@ -75,90 +75,17 @@ flutter:
   # 3D-модели машин (детализированные; часть подготовлена скриптом
   # tool/process_traffic_models.py).
   assets:
-    - assets/models/
     # Заставка на время загрузки мира (BMM_best.jpeg).
     - assets/images/
-    # Детализированная модель ЗАЗ-966 (реальные габариты, свои колёса).
-    # Обработанные модели трафика. Каталог-объявление не включает
-    # подкаталоги, поэтому файлы перечислены явно.
-    - assets/models/traffic/emergency.obj
-    - assets/models/traffic/emergency.mtl
-    - assets/models/traffic/tanker.obj
-    - assets/models/traffic/tanker.mtl
-    - assets/models/traffic/vaz.obj
-    - assets/models/traffic/vaz.mtl
-    # ВАЗ-2101 старой зелёной расцветки из assets/models/VAZ_2101
-    # (tool/build_vaz2101_glb.py green: атласы кузова и стекла зашиты
-    # в GLB, JPEG-сжатие). Голубой вариант (vaz2101.glb) убран из игры
-    # по требованию игрока — файл остаётся на диске, пересобирается скриптом.
-    - assets/models/traffic/vaz2101_green.glb
-    # Старый Chevrolet (tool/build_chevrolet_glb.py: атлас Tex_1.jpg
-    # зашит в GLB, JPEG-сжатие; морда в +Z, длина 4.8 м).
-    - assets/models/traffic/chevrolet.glb
-    # Новый полицейский интерцептор (tool/build_police_new_glb.py:
-    # 156K полигонов, 18 примитивов, текстуры зашиты в GLB; морда в +Z,
-    # длина 5.0 м).
-    - assets/models/traffic/police_interceptor.glb
-    # Школьный автобус (tool/build_school_bus_glb.py: 58K полигонов,
-    # 11 примитивов, текстуры зашиты в GLB; морда в +Z, длина 11.7 м).
-    - assets/models/traffic/school_bus.glb
-    # AMC AMX 1968 (tool/build_amc_glb.py: 160K треугольников, 1 примитив,
-    # атлас 4096² в JPEG; морда в +Z, длина 4.16 м, масштаб см->м).
-    - assets/models/traffic/amc_amx_1968.glb
-    # УАЗ-452 «Буханка» police (tool/build_uaz452_glb.py: 16K граней,
-    # 3 примитива; линзы маячка — PNG+BLEND; UV тайлятся, сэмплер REPEAT;
-    # морда в +Z, длина 4.47 м).
-    - assets/models/traffic/uaz452_police.glb
-    # Стилизованный полицейский пикап (tool/build_police_stylized_glb.py:
-    # 78K граней, 11 примитивов, 9 атласов JPEG; масштаб ×0.1, морда в +Z,
-    # длина 5.0 м; UV тайлены — сдвинуты в [0,1]).
-    - assets/models/traffic/police_stylized.glb
-    # Грузовик Kenworth 900 6×6 (tool/build_kenworth_glb.py: текстурный GLB,
-    # длина 7.4 м, морда +Z).
-    - assets/models/traffic/kenworth.glb
-    # VAZ-2013 (tool/build_vaz2013_glb.py: текстурный GLB, длина 4.2 м,
-    # морда +Z; исходный каталог assets/models/VAZ-2013 / с пробелом).
-    - assets/models/traffic/vaz2013.glb
-    # VAZ-2107 (tool/build_vaz2107_glb.py: текстурный GLB, длина 4.05 м,
-    # морда +Z, стекло уже затемнено в Windows.png).
-    - assets/models/traffic/vaz2107.glb
-    # Военный бензовоз (tool/build_benzovoz_glb.py: текстурный GLB, 8.0 м,
-    # морда +Z; исходники в assets/models/Benzovoz/).
-    - assets/models/traffic/benzovoz.glb
-    # ГАЗ-24 Волга (tool/build_gaz24_glb.py: текстурный GLB, длина 4.79 м,
-    # морда +Z; исходники в assets/models/GAZ_24_Volga/).
+    # Модели машин в игре (15 дек 2026 — ЧЕТЫРЕ модели: ГАЗ-24 Волга,
+    # ВАЗ-2101 зелёная, ВАЗ-2107, УАЗ-452 police). Остальные лежат на
+    # диске в assets/models/traffic/, но в бандл не входят; GLB пересобираются
+    # скриптами tool/build_*_glb.py.
     - assets/models/traffic/volga24.glb
-    # УАЗ-469 (военный) — tool/build_uaz469_glb.py, 13 дек 2026.
-    - assets/models/traffic/uaz469.glb
-    # Lada Niva (старая, 3-дверная) — оранжевая, с багажником на крыше
-    # (tool/build_old_niva_glb.py: 116.5K граней, атласы 2048², морда +Z;
-    # исходники в assets/models/old_niva/). Прежняя Нива 2121 убрана —
-    # traffic/niva.glb в бандл не входит.
-    - assets/models/traffic/old_niva.glb
-    # Ford Mustang (tool/build_mustang_glb.py: GLB с запечённой жёлтой
-    # патиной кузова, 78.8K граней, морда +Z)
-    - assets/models/traffic/mustang.glb
-    # Buick (tool/build_buick_glb.py: текстурный GLB, чёрный седан
-    # 5.4 м, морда +Z; исходники в assets/models/Buick/).
-    - assets/models/traffic/buick.glb
-    - assets/models/traffic/police.obj
-    - assets/models/traffic/police.mtl
-    - assets/models/traffic/uaz_baked.obj
-    - assets/models/traffic/uaz_baked.mtl
-    - assets/models/traffic/firetruck.obj
-    - assets/models/traffic/firetruck.mtl
-    # Москвич — каталожная модель с текстурой кузова (tool/process_moskvitch.py).
-    - assets/models/traffic/moskvitch.obj
-    - assets/models/traffic/moskvitch.mtl
-    # Ford Mustang — каталожная модель, нормализованная и декацимированная
-    # tool/process_mustang.py (цвета из MTL без текстур).
-    - assets/models/traffic/mustang2.obj
-    - assets/models/traffic/mustang2.mtl
-    # Police-седан Dodge Polara 1969: текстуры запечены в цвета граней
-    # (tool/bake_police_textures.py), PNG-текстуры в бандле не нужны.
-    - assets/models/Dodge polarao 1969 police car/police_baked.obj
-    - assets/models/Dodge polarao 1969 police car/police_baked.mtl
-    # Модели персонажей (Eva — игрок, Man — пешеходы), подготовлены скриптом
+    - assets/models/traffic/vaz2101_green.glb
+    - assets/models/traffic/vaz2107.glb
+    - assets/models/traffic/uaz452_police.glb
+  # Модели персонажей (Eva — игрок, Man — пешеходы), подготовлены скриптом
     # tool/process_character_models.py: OBJ+MTL+текстуры в одном каталоге.
     - assets/characters/
     # Скинованный пешеход man2.glb (скелет + клип «Running» + текстура
