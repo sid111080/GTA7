@@ -14,6 +14,10 @@ analyzer:
     - build/**
     - android/**
     - macos/**
+    # vendored-код с патчами (flame_3d, flutter_gpu): его example/test и
+    # FFI-совместимость со своим SDK не волнуют — проект анализирует только
+    # lib/ и test/ (20 дек 2026).
+    - third_party/**
 
 linter:
   # The lint rules applied to this project can be customized in the

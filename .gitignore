@@ -78,3 +78,32 @@ assets/Man
 /assets/models/Ford_Mustang_GT/
 # бэкапы текстур/иконок перед пересборкой GLB
 /tool/*_backup/
+
+# Временные артефакты сессий/инструментов (20 дек 2026): скриншоты, рендеры, бэкапы
+/shots/
+/model_check/
+/_uazdbg/
+/.dbg_*.png
+/tool/tmp_*
+!/tool/tmp_uaz452_orient.py
+/tool/glb_tex*/
+/tool/*_backup/
+/tool/__pycache__/
+/tool/.venv/
+/assets/**/*.bak
+/assets/**/*.bak_*
+/assets/**/*.backup
+/assets/**/*.uvbak
+
+# Корень — только flutter-файлы (21 дек 2026): отладочные рендеры и дампы
+# сюда больше не возвращать (складывать в tool/ или удалять сразу)
+/*.png
+/*.jpg
+/*.jpeg
+/*.webp
+/*.npy
+/*.pkl
+/*.iml
+
+# Локальные кэши инструментов (pip/Dart), если HOME указывает на проект
+/Library/

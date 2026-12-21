@@ -112,6 +112,11 @@ enum _PedState { walk, hit, lying }
 /// Якорь ([position]) — на уровне ног. Анимация шага — покачивание конечностей
 /// в противофазе (как у игрока).
 class Pedestrian extends Component3D {
+  /// Дистанционное отсечение (LOD, 20 дек 2026): true — пешеход убран из
+  /// дерева игры и не шагает; MoscowGame возвращает его обратно по
+  /// приближении (см. цикл отсечения в update игры).
+  bool culled = false;
+
   /// Случайный пешеход: случайный квартал, случайная точка кольца, случайное
   /// направление обхода и цвет одежды. [model] — загруженная модель Man
   /// (общая для всех пешеходов); если null, пешеход собирается из примитивов.
@@ -497,6 +502,10 @@ class Pedestrian extends Component3D {
   @override
   void update(double dt) {
     super.update(dt);
+
+    if (culled) {
+      return; // дистанционно отсечён: ИИ и анимация не шагают (LOD)
+    }
 
     switch (_state) {
       case _PedState.walk:

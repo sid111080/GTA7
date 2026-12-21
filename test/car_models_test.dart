@@ -22,7 +22,7 @@ void main() {
     }
   });
 
-  test('список машин — ровно четыре имени (15 дек 2026)', () {
+  test('список машин — ровно четыре имени (20 дек: Mustang, автобус и Kenworth убраны)', () {
     expect(
       carModels.map((m) => m.name).toList(),
       <String>[
@@ -32,5 +32,21 @@ void main() {
         'УАЗ-452 «Буханка» (полиция)',
       ],
     );
+  });
+
+  test('экран выбора после заставки — ровно 4 машины (20 дек 2026)', () {
+    expect(
+      selectableCars.map((m) => m.name).toList(),
+      <String>[
+        'ГАЗ-24 Волга',
+        'ВАЗ-2101 «Жигули» (зелёная)',
+        'VAZ-2107',
+        'УАЗ-452 «Буханка» (полиция)',
+      ],
+    );
+    // все выбираемые машины — на карте (иначе spawnInCar не найдёт)
+    for (final spec in selectableCars) {
+      expect(carModels.contains(spec), isTrue, reason: spec.name);
+    }
   });
 }

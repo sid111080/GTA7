@@ -18,6 +18,10 @@ class SoundSystem {
 
   final AudioPlayer _engine = AudioPlayer();
   final AudioPlayer _horn = AudioPlayer();
+  // Мелодия такси (assets/sounds/music/taxi.m4a): играет на средней
+  // громкости в цикле, пока игрок в машине (20 дек 2026).
+  final AudioPlayer _music = AudioPlayer();
+  static const double _musicVolume = 0.5;
 
   bool _loaded = false;
 
@@ -30,6 +34,9 @@ class SoundSystem {
       await _horn.setSource(AssetSource('sounds/horn.wav'));
       await _engine.setReleaseMode(ReleaseMode.loop);
       await _engine.setVolume(0);
+      await _music.setSource(AssetSource('sounds/music/taxi.m4a'));
+      await _music.setReleaseMode(ReleaseMode.loop);
+      await _music.setVolume(_musicVolume);
       _loaded = true;
     } catch (_) {
       enabled = false;
@@ -81,9 +88,36 @@ class SoundSystem {
     await _horn.play(AssetSource('sounds/horn.wav'));
   }
 
+  /// Мелодия такси: старт при посадке в машину (с начала, в цикле).
+  Future<void> musicStart() async {
+    if (!_loaded || !enabled) {
+      return;
+    }
+    try {
+      // play с исходником гарантированно начинает с начала (resume()
+      // после stop() на AVFAudioPlayer macOS ненадёжен).
+      await _music.play(AssetSource('sounds/music/taxi.m4a'));
+    } catch (_) {
+      // Звук не должен ронять игру.
+    }
+  }
+
+  /// Стоп мелодии: при высадке из машины.
+  Future<void> musicStop() async {
+    if (!_loaded) {
+      return;
+    }
+    try {
+      await _music.stop();
+    } catch (_) {
+      // Звук не должен ронять игру.
+    }
+  }
+
   /// Освобождает плееры (закрытие игры).
   Future<void> dispose() async {
     await _engine.dispose();
     await _horn.dispose();
+    await _music.dispose();
   }
 }

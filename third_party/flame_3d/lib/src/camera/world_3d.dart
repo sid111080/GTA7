@@ -40,7 +40,12 @@ class World3D extends flame.World with flame.HasGameReference<FlameGame3D> {
     final camera = CameraComponent3D.currentCamera!;
     final Viewport(virtualSize: size) = camera.viewport;
 
-    final pixelRatio = MediaQuery.devicePixelRatioOf(game.buildContext!);
+    // Оптимизация (20 дек 2026): ограничиваем масштаб рендера двойкой.
+    // На телефонах с DPR 3–4 это снижает нагрузку на GPU в 2–4 раза
+    // почти без потери качества картинки; на десктопе (DPR ≤ 2) —
+    // поведение не меняется.
+    final double dpr = MediaQuery.devicePixelRatioOf(game.buildContext!);
+    final double pixelRatio = dpr > 2.0 ? 2.0 : (dpr < 1.0 ? 1.0 : dpr);
     final renderSize = Size(size.x * pixelRatio, size.y * pixelRatio);
 
     context

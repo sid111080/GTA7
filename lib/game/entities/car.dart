@@ -149,7 +149,8 @@ class Car extends Component3D {
   }
 
   /// Ноды wheel_* из GLB кузова + переводы осей (Волга, 14 дек 2026):
-  /// каждый кадр transform = T(ось) × rotateX(spin).
+  /// каждый кадр transform = T(ось) × rotateY(угол поворота) × rotateX(spin).
+  /// Угол поворота — только у ПЕРЕДНИХ колёс (перевод оси z > 0, морда в +Z).
   final List<(ModelNode, Vector3)> modelWheelNodes;
 
   /// Модель машины (форма кузова, цвета, название).
@@ -351,6 +352,12 @@ class Car extends Component3D {
     return null;
   }
 
+  /// Максимальный ВИЗУАЛЬНЫЙ угол поворота передних колёс, рад (~26°).
+  static const double _maxSteerVisual = 0.45;
+
+  /// Сглаженный визуальный угол поворота колёс (догоняет за [steer]).
+  double _steerVisual = 0;
+
   void _updateVisuals(double dt) {
     // Разворачиваем машину по heading.
     rotation.setAxisAngle(Vector3(0, 1, 0), heading);
@@ -363,13 +370,24 @@ class Car extends Component3D {
       wheel.rotation.setFrom(combined);
     }
 
-    // Колёса-модели (ноды wheel_*): transform = перевод оси × rotateX.
+    // Угол поворота колёс: знак согласован с физикой — steer > 0 («право»)
+    // уменьшает heading, морда доворачивает в -X, значит и колёса смотрят
+    // в -X: rotateY ОТРИЦАТЕЛЬНЫЙ при steer > 0. Сглаживание — чтобы
+    // колёса не дёргались от джойстика.
+    final double steerTarget = steer * _maxSteerVisual;
+    _steerVisual += (steerTarget - _steerVisual) * min(1.0, dt * 12.0);
+
+    // Колёса-модели (ноды wheel_*): transform = перевод оси × rotateY(угол)
+    // × rotateX(прокрутка). Угол — только у передних колёс (з > 0).
     // processNode читает transform каждый кадр — как у скелетных анимаций.
     for (final (node, axle) in modelWheelNodes) {
       node.transform
         ..setIdentity()
-        ..setTranslation(axle)
-        ..rotateX(_wheelSpin);
+        ..setTranslation(axle);
+      if (axle.z > 0) {
+        node.transform.rotateY(-_steerVisual);
+      }
+      node.transform.rotateX(_wheelSpin);
     }
   }
 }

@@ -17,7 +17,6 @@ import '../game/world/city_map.dart';
 const Color _roadColor = Color(0xFF26262C); // асфальт (фон)
 const Color _sidewalkColor = Color(0xFF3A3A42); // тротуары кварталов
 const Color _stalinkaColor = Color(0xFF9A8A68); // сталинки (бежевые)
-const Color _khrushchyovkaColor = Color(0xFF707C86); // хрущёвки (серо-голубые)
 const Color _playerColor = Color(0xFF4DA3FF); // игрок (синий)
 const Color _carColor = Color(0xFFE8E8F0); // машины (белые)
 const Color _borderColor = Color(0xFF55555E);
@@ -111,14 +110,13 @@ class _MinimapPainter extends CustomPainter {
       }
     }
 
-    // Здания: два оттенка по стилю.
-    final Paint stalinka = Paint()..color = _stalinkaColor;
-    final Paint khrushchyovka = Paint()..color = _khrushchyovkaColor;
-    for (final b in city.buildings) {
-      final Offset o = toMap(b.x - b.width / 2, b.z - b.depth / 2);
+    // Дома: прямоугольники футпринтов (модели house1..3).
+    final Paint house = Paint()..color = _stalinkaColor;
+    for (final h in city.houseSpecs) {
+      final Offset o = toMap(h.x - h.halfW, h.z - h.halfD);
       canvas.drawRect(
-        o & Size(b.width * scale, b.depth * scale),
-        b.style == BuildingStyle.stalinka ? stalinka : khrushchyovka,
+        o & Size(h.halfW * 2 * scale, h.halfD * 2 * scale),
+        house,
       );
     }
 

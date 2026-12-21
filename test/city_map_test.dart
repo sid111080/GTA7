@@ -21,33 +21,24 @@ void main() {
       final a = CityMap.generate(seed: 42);
       final b = CityMap.generate(seed: 42);
 
-      expect(a.buildings.length, b.buildings.length);
+      expect(a.houseSpecs.length, b.houseSpecs.length);
       expect(a.props.length, b.props.length);
-      for (var i = 0; i < a.buildings.length; i++) {
-        expect(a.buildings[i].x, b.buildings[i].x);
-        expect(a.buildings[i].height, b.buildings[i].height);
-        expect(a.buildings[i].colorIndex, b.buildings[i].colorIndex);
+      for (var i = 0; i < a.houseSpecs.length; i++) {
+        expect(a.houseSpecs[i].x, b.houseSpecs[i].x);
+        expect(a.houseSpecs[i].kind, b.houseSpecs[i].kind);
+        expect(a.houseSpecs[i].yaw, b.houseSpecs[i].yaw);
       }
     });
 
-    test('здания и пропы остаются в границах карты', () {
+    test('дома и пропы остаются в границах карты', () {
       final city = CityMap.generate(seed: 1);
 
-      for (final b in city.buildings) {
-        expect(b.x, greaterThanOrEqualTo(city.minX));
-        expect(b.x, lessThanOrEqualTo(city.maxX));
-        expect(b.z, greaterThanOrEqualTo(city.minZ));
-        expect(b.z, lessThanOrEqualTo(city.maxZ));
-        // Этажность: сталинки 5–8, хрущёвки 4–6; высота = этажи * 3.
-        expect(b.floors, inInclusiveRange(4, 8));
-        expect(b.height, b.floors * CityMap.floorHeight);
-        // Стиль согласован с этажностью.
-        switch (b.style) {
-          case BuildingStyle.stalinka:
-            expect(b.floors, inInclusiveRange(5, 8));
-          case BuildingStyle.khrushchyovka:
-            expect(b.floors, inInclusiveRange(4, 6));
-        }
+      for (final h in city.houseSpecs) {
+        expect(h.x, greaterThanOrEqualTo(city.minX));
+        expect(h.x, lessThanOrEqualTo(city.maxX));
+        expect(h.z, greaterThanOrEqualTo(city.minZ));
+        expect(h.z, lessThanOrEqualTo(city.maxZ));
+        expect(h.kind, inInclusiveRange(0, 2));
       }
       for (final p in city.props) {
         expect(p.x, greaterThanOrEqualTo(city.minX));
@@ -55,13 +46,12 @@ void main() {
       }
     });
 
-    test('по одному коллизионному боксу на здание плюс футпринт башни', () {
+    test('по одному коллизионному боксу на дом', () {
       final city = CityMap.generate(seed: 3);
-      // С 13 дек в центре карты Сталинская высотка: её футпринт
-      // towerCollision добавляется к боксам зданий в generate().
+      // С 19 дек 2026 коллизии — только футпринты домов house1..3.
       expect(
         city.collisionBoxes,
-        hasLength(city.buildings.length + CityMap.towerCollision.length),
+        hasLength(city.houseSpecs.length),
       );
     });
   });

@@ -77,17 +77,40 @@ flutter:
   assets:
     # Заставка на время загрузки мира (BMM_best.jpeg).
     - assets/images/
-    # Модели машин в игре (15 дек 2026 — ЧЕТЫРЕ модели: ГАЗ-24 Волга,
-    # ВАЗ-2101 зелёная, ВАЗ-2107, УАЗ-452 police). Остальные лежат на
-    # диске в assets/models/traffic/, но в бандл не входят; GLB пересобираются
-    # скриптами tool/build_*_glb.py.
+    # Модели машин в игре (20 дек 2026 — ЧЕТЫРЕ модели: ГАЗ-24 Волга,
+    # ВАЗ-2101 зелёная, ВАЗ-2107, УАЗ-452 police; все в
+    # Borderlands-стиле). Ford Mustang, школьный автобус и Kenworth 900
+    # убраны из кода по требованию игрока; остальные GLB на диске в
+    # assets/models/traffic/, но в бандл не входят; GLB пересобираются
+    # tool/build_*_glb.py.
     - assets/models/traffic/volga24.glb
     - assets/models/traffic/vaz2101_green.glb
     - assets/models/traffic/vaz2107.glb
     - assets/models/traffic/uaz452_police.glb
-  # Модели персонажей (Eva — игрок, Man — пешеходы), подготовлены скриптом
-    # tool/process_character_models.py: OBJ+MTL+текстуры в одном каталоге.
-    - assets/characters/
+    # Модели персонажей (Eva — игрок, Man — пешеходы), подготовлены скриптом
+    # tool/process_character_models.py: OBJ+MTL+текстуры. Перечислены файлы
+    # явно: в каталоге лежат и .png-оригиналы атласов (дубли .jpg, MTL их не
+    # используют) — в бандл не входят.
+    - assets/characters/eva.obj
+    - assets/characters/eva.mtl
+    - assets/characters/eva_color_0.470400-0.470400-0.470400.jpg
+    - assets/characters/eva_Tex_0228_0.jpg
+    - assets/characters/eva_Tex_0650_0.jpg
+    - assets/characters/eva_Tex_0651_0.jpg
+    - assets/characters/eva_Tex_0652_0.jpg
+    - assets/characters/eva_Tex_0653_0.jpg
+    - assets/characters/eva_Tex_0654_0.jpg
+    - assets/characters/eva_Tex_0655_0.jpg
+    - assets/characters/eva_Tex_0656_0.jpg
+    - assets/characters/eva_Tex_0657_0.jpg
+    - assets/characters/eva_Tex_0660_0.jpg
+    - assets/characters/eva_Tex_0661_0.jpg
+    - assets/characters/man.obj
+    - assets/characters/man.mtl
+    - assets/characters/man_T_CH_MNPCLondonersGangSoldier1_cm.jpg
+    - assets/characters/man2.obj
+    - assets/characters/man2.mtl
+    - assets/characters/man2_T_CH_MNPCyakuzaGangSoldier_cm.jpg
     # Скинованный пешеход man2.glb (скелет + клип «Running» + текстура
     # светлого костюма зашиты внутрь; рендерит flame_3d сам).
     - assets/man2/man2.glb
@@ -100,13 +123,27 @@ flutter:
     # Главный герой MIA (тот же конвейер Animate3D: скелет 70 суставов +
     # клип «Running» + 13 PNG-атласов зашиты внутрь; рендерит flame_3d сам).
     - assets/MIA/MIA.glb
-    # Сталинская высотка в центре карты (tool/build_stalin_glb.py:
-    # масштаб 0.27 — footprint ~24×44 m, высота ~56 m, 5 примитивов).
-    - assets/stalin/stalin.glb
+    # Инопланетное растение вместо пальм (20 дек 2026): GLB с зашитыми
+    # атласами 2048² q88 (tool/build_alien_plant_glb.py из
+    # assets/Alien_Fantasy_Plant/); OBJ + два 4096² PNG в бандл не
+    # входят. palm.glb убран из бандла 20 дек 2026 (файл на диске).
+    - assets/alien_plant/alien_plant.glb
+    - assets/house1/house1.glb
+    # Газоны (20 дек 2026): плита травы под каждый квартал + 3D-кочки из
+    # модели пользователя assets/lawn/model.obj (tool/build_lawn_glb.py,
+    # процедурные мультяшные текстуры зашиты внутрь; OBJ/MTL/PNG в каталоге
+    # в бандл не входят).
+    - assets/lawn/lawn_slab.glb
+    - assets/lawn/lawn_tuft.glb
     # Клип бега EVA из GLB (tool/extract_eva_run.py): углы pivot'ов + подскок.
     - assets/data/
-    # Процедурные звуки (генерируются скриптом tool/gen_sounds.dart).
-    - assets/sounds/
+    # Процедурные звуки (генерируются скриптом tool/gen_sounds.dart) +
+    # мелодия такси (20 дек 2026: играет при посадке в машину до высадки).
+    # Файлы перечислены явно: в assets/sounds/music/ лежат ещё три трека
+    # (~30 МБ), которые в бандл не входят.
+    - assets/sounds/engine.wav
+    - assets/sounds/horn.wav
+    - assets/sounds/music/taxi.m4a
 
   # To add assets to your application, add an assets section, like this:
   # assets:

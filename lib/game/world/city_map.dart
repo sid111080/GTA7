@@ -78,6 +78,28 @@ class PropSpec {
   final PropKind kind;
 }
 
+/// Спецификация дома: позиция, модель (0 = house1, GLB из
+/// tool/build_palm_house_glb.py; house2/house3 убраны из игры
+/// 19 дек 2026), курс (кратно 90°) и полуразмеры футпринта для
+/// коллизий (с учётом курса).
+class HouseSpec {
+  const HouseSpec({
+    required this.x,
+    required this.z,
+    required this.kind,
+    required this.yaw,
+    required this.halfW,
+    required this.halfD,
+  });
+
+  final double x;
+  final double z;
+  final int kind;
+  final double yaw;
+  final double halfW;
+  final double halfD;
+}
+
 /// Сгенерированный квартал старой Москвы: сетка улиц 4×4, здания, деревья,
 /// фонари и данные для коллизий.
 ///
@@ -94,6 +116,7 @@ class CityMap {
     required this.roadCenters,
     required this.blockCenters,
     required this.buildings,
+    required this.houseSpecs,
     required this.props,
     required this.collisionBoxes,
   });
@@ -115,8 +138,16 @@ class CityMap {
   /// Центры кварталов вдоль каждой оси.
   final List<double> blockCenters;
 
-  /// Все здания города.
+  /// Все здания города. С 19 дек 2026 процедурная застройка убрана —
+  /// список пуст; дома едут в [houseSpecs] (модель house1).
   final List<BuildingSpec> buildings;
+
+  /// Дома-модели на кварталах (случайный порядок, курс кратно 90°).
+  final List<HouseSpec> houseSpecs;
+
+  /// Полуразмеры футпринта дома house1 (м, из габаритов GLB). kind
+  /// всегда 0 — house2/house3 убраны из игры 19 дек 2026.
+  static const List<double> houseHalfDims = <double>[6.0, 5.55];
 
   /// Деревья и фонари.
   final List<PropSpec> props;
@@ -130,15 +161,8 @@ class CityMap {
   /// Высота одного этажа здания (метры).
   static const double floorHeight = 3.0;
 
-  /// Сталинская высотка в центре карты: коллизии-футпринт (~25×45 m с
-  /// зазором — модель tool/build_stalin_glb.py, масштаб 0.27, габарит
-  /// 24.2×44.2 m). Четыре центральных квартала под башней не застраиваются
-  /// (см. generate) — площадь; башня ставится в moscow_game._buildWorld.
-  static final List<CollisionBox> towerCollision = <CollisionBox>[
-    CollisionBox(-12.5, 12.5, -22.5, 22.5),
-  ];
-
   /// Генерирует детерминированный город по зерну [seed].
+  ///
   ///
   /// Сетка: `gridBlocks` кварталов на сторону, между ними и по периметру —
   /// улицы шириной [roadWidth]. Здания ставятся почти в каждом квартале,
@@ -168,6 +192,7 @@ class CityMap {
 
     final rng = Random(seed);
     final buildings = <BuildingSpec>[];
+    final houseSpecs = <HouseSpec>[];
     final props = <PropSpec>[];
     final collisions = <CollisionBox>[];
 
@@ -176,50 +201,31 @@ class CityMap {
     for (final double bx in blockCenters) {
       for (final double bz in blockCenters) {
         // Четыре центральных квартала (|bx|,|bz| < 20) — центральная
-        // площадь со Сталинской высоткой (towerCollision): ни зданий, ни
-        // деревьев/фонарей, чтобы башня (футпринт ~24×44 m) не конфликтовала
-        // с застройкой кварталов.
+        // площадь: ни зданий, ни деревьев/фонарей.
         if (bx.abs() < 20 && bz.abs() < 20) continue;
-        // Здание ставится с вероятностью 0.85; иначе квартал — двор.
-        if (rng.nextDouble() < 0.85) {
-          // Смешанная застройка: сталинки встречаются реже, чем хрущёвки —
-          // так выглядит типичный московский квартал послевоенной застройки.
-          final BuildingStyle style = rng.nextDouble() < 0.4
-              ? BuildingStyle.stalinka
-              : BuildingStyle.khrushchyovka;
-          final int floors = switch (style) {
-            BuildingStyle.stalinka => 5 + rng.nextInt(4), // 5..8 этажей
-            BuildingStyle.khrushchyovka => 4 + rng.nextInt(3), // 4..6, чаще 5
-          };
-          final double height = floors * floorHeight;
-          // Габариты так, чтобы здание гарантированно осталось в квартале.
-          final double width = 7 + rng.nextDouble() * 6; // 7..13
-          final double depth = 7 + rng.nextDouble() * 6;
-          final double x = bx + (rng.nextDouble() - 0.5) * 3;
-          final double z = bz + (rng.nextDouble() - 0.5) * 3;
-          // Палитра своя у каждого стиля: 5 цветов сталинок, 5 у хрущёвок.
-          final int colorIndex = rng.nextInt(5);
-
-          buildings.add(
-            BuildingSpec(
-              x: x,
-              z: z,
-              width: width,
-              depth: depth,
-              height: height,
-              floors: floors,
-              colorIndex: colorIndex,
-              style: style,
+        // Дом-модель на квартале (house1, GLB tool/build_palm_house_glb.py):
+        // с вероятностью 0.75, случайная позиция внутри квартала, курс
+        // кратно 90°; коллизия — AABB футпринта с учётом курса.
+        // 19 дек 2026: kind всегда 0 — house2/house3 убраны.
+        if (rng.nextDouble() < 0.75) {
+          const int kind = 0;
+          final double hx = bx + (rng.nextDouble() - 0.5) * 6;
+          final double hz = bz + (rng.nextDouble() - 0.5) * 6;
+          final int yaw = rng.nextInt(4);
+          final List<double> hw = houseHalfDims;
+          final double w = yaw % 2 == 0 ? hw[0] : hw[1];
+          final double d = yaw % 2 == 0 ? hw[1] : hw[0];
+          houseSpecs.add(
+            HouseSpec(
+              x: hx,
+              z: hz,
+              kind: kind,
+              yaw: yaw * pi / 2,
+              halfW: w,
+              halfD: d,
             ),
           );
-          collisions.add(
-            CollisionBox(
-              x - width / 2,
-              x + width / 2,
-              z - depth / 2,
-              z + depth / 2,
-            ),
-          );
+          collisions.add(CollisionBox(hx - w, hx + w, hz - d, hz + d));
         }
 
         // Дерево у случайной стороны квартала (на тротуаре).
@@ -255,9 +261,6 @@ class CityMap {
       }
     }
 
-    // Коллизии высотки: машины и пешеходы не въезжают в башню на площади.
-    collisions.addAll(towerCollision);
-
     return CityMap(
       minX: -half,
       maxX: half,
@@ -268,6 +271,7 @@ class CityMap {
       roadCenters: roadCenters,
       blockCenters: blockCenters,
       buildings: buildings,
+      houseSpecs: houseSpecs,
       props: props,
       collisionBoxes: collisions,
     );

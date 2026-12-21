@@ -22,10 +22,10 @@ import 'follow_camera.dart';
 import 'systems/input_system.dart';
 import 'systems/sound_system.dart';
 import 'systems/traffic_system.dart';
-import 'world/building.dart';
 import 'world/character_model.dart';
 import 'world/city_map.dart';
 import 'world/facade.dart';
+import 'world/sky.dart';
 import 'world/skinned_character.dart';
 import 'world/street_props.dart';
 
@@ -36,16 +36,16 @@ import 'world/street_props.dart';
 // применяет гамма-коррекцию pow(c, 1/2.2) в конце, иначе цвета washed-out.
 // ---------------------------------------------------------------------------
 
-/// Асфальт дорог (тёмный, матовый).
+/// Асфальт дорог (тёмный, матовый; мультяшная палитра — чуть теплее и светлее).
 final SpatialMaterial groundMaterial = SpatialMaterial(
-  albedoColor: srgbToLinear(const Color(0xFF3C3C40)),
+  albedoColor: srgbToLinear(const Color(0xFF55504E)),
   metallic: 0.0,
   roughness: 0.95,
 );
 
-/// Бетон тротуаров-площадок кварталов (светлее асфальта).
+/// Бетон тротуаров-площадок кварталов (светлее асфальта; тёплый кремовый).
 final SpatialMaterial sidewalkMaterial = SpatialMaterial(
-  albedoColor: srgbToLinear(const Color(0xFF8F8D86)),
+  albedoColor: srgbToLinear(const Color(0xFFB9AF97)),
   metallic: 0.0,
   roughness: 0.95,
 );
@@ -70,17 +70,21 @@ class MoscowGame extends FlameGame3D<World3D, FollowCamera3D>
   /// Машины создаются позже, в [onLoad], после загрузки их 3D-моделей.
   factory MoscowGame() {
     // Район в 4 раза больше прежнего: 8×8 кварталов (сторона 214 м вместо 110 м).
+    // Дома убраны из игры (требование игрока 19 дек 2026): квартал
+    // остаётся открытой площадью с рощей инопланетных растений.
     final city = CityMap.generate(gridBlocks: 8);
     final input = InputSystem();
-    // Спавн героя — на тротуаре юго-восточного угла центральной площади,
-    // в 3.5 м от коллизий Сталинской высотки (towerCollision ±12.5/±22.5):
-    // башня видна сразу, трафик по кольцевым улицам спавн не задевает.
+    // Спавн героя — на тротуаре квартала (13, 13): открытая площадь без
+    // домов (с 19 дек 2026), вокруг — роща инопланетных растений.
     // y = тротуар (sidewalkHeight 0.15), чтобы стоять на площадке квартала.
     final player = Player(
       input: input,
       city: city,
-      startPosition: Vector3(16, CityMap.sidewalkHeight, -16),
+      startPosition: Vector3(16, CityMap.sidewalkHeight, 5.5),
     );
+    // Разворачиваем героя к гаражу (+z): камера встаёт за спиной и
+    // ворота склада видны сразу при старте.
+    player.facing = 0;
 
 
     // Камера от третьего лица получает карту города, чтобы отъезжать от
@@ -116,6 +120,12 @@ class MoscowGame extends FlameGame3D<World3D, FollowCamera3D>
   /// Все машины города: паркованные + трафик. Создаются в [onLoad], после
   /// загрузки 3D-моделей кузовов.
   late final List<Car> cars;
+
+  /// Загруженные 3D-модели кузовов по имени машины (заполняются в
+  /// [onLoad]). Общие: игрой их используют [Car], а экран выбора машины —
+  /// 3D-превью ([CarPreviewGame]); у flame_3d-моделей нет dispose-пути,
+  /// разделять их между сценами безопасно.
+  final Map<String, Model> carBodyModels = <String, Model>{};
 
   /// ИИ трафика (управляет машинами с aiControlled = true).
   late final TrafficSystem traffic;
@@ -187,16 +197,9 @@ class MoscowGame extends FlameGame3D<World3D, FollowCamera3D>
   @override
   FutureOr<void> onLoad() async {
     await super.onLoad();
-    // Текстуры фасадов рисуются canvas-ом и грузятся на GPU — это асинхронно,
-    // поэтому генерируются до сборки мира.
-    final textures = <Texture>[];
-    for (final spec in city.buildings) {
-      textures.add(await buildFacadeTexture(spec));
-    }
     // 3D-модели кузовов машин: OBJ-файлы в assets/models/ (детализированные
     // модели, часть подготовлена скриптом tool/process_traffic_models.py).
     // Загружаются до создания машин.
-    final bodyModels = <String, Model>{};
     for (final spec in carModels) {
       // Textured-модели (полиция) грузятся с текстурами из .mtl —
       // ObjParser flame_3d map_Kd не грузит.
@@ -205,14 +208,14 @@ class MoscowGame extends FlameGame3D<World3D, FollowCamera3D>
         // как есть, а шейдер считает альбедо линейным — конвертируем.
         final m = await ModelParser.parse('models/${spec.objFile}');
         linearizeModelTextures(m);
-        bodyModels[spec.name] = m;
+        carBodyModels[spec.name] = m;
       } else {
-        bodyModels[spec.name] = spec.textured
+        carBodyModels[spec.name] = spec.textured
             ? await loadTexturedCarModel('models/${spec.objFile}')
             : await ModelParser.parse('models/${spec.objFile}');
       }
     }
-    _createCars(bodyModels);
+    _createCars(carBodyModels);
     // Модели персонажей: MIA — главному герою; EVA, girl, man2 — массовке.
     // Загружаются до сборки мира (пешеходы получают меш в конструкторе).
     // MIA — скинованный MIA.glb (конвейер Animate3D: скелет 70 суставов +
@@ -248,13 +251,30 @@ class MoscowGame extends FlameGame3D<World3D, FollowCamera3D>
     // Animate3D: AuxScene, mesh +90° по Y, рост 250 единиц). Если GLB
     // не распарсился, пешеходы просто остаются на man2.
     final girlSkin = await loadSkinnedCharacter('girl/girl.glb');
-    // Сталинская высотка в центре карты (tool/build_stalin_glb.py — OBJ →
-    // GLB, масштаб 0.27, footprint ~24×44 m, высота ~56 m, 5 примитивов).
-    // Коллизии башни — CityMap.towerCollision (в city.collisionBoxes).
-    final stalinModel = await ModelParser.parse('stalin/stalin.glb');
-    linearizeModelTextures(stalinModel);
-    _buildWorld(textures, manParts, manDance, manSkin, girlSkin, evaSkin,
-        stalinModel);
+    // Инопланетное растение вместо пальм (требование игрока 20 дек 2026;
+    // источник assets/Alien_Fantasy_Plant/model.obj): GLB собран
+    // tool/build_alien_plant_glb.py — высота 12.5 м (нативная пальма),
+    // низ на y=0, поэтому игровой диапазон масштабов 0.375..0.6 (подобран
+    // под пальмы 19 дек) сохраняет ту же визуальную высоту 4.7..7.5 м;
+    // атласы 2048² стилизованы мультяшно (tool/stylize_cartoon.py).
+    // Дома — только house1 (house2/house3 убраны 19 дек 2026).
+    final plantModel = await ModelParser.parse('alien_plant/alien_plant.glb');
+    linearizeModelTextures(plantModel);
+    final houseModels = <Model>[];
+    for (final h in const ['house1']) {
+      final m = await ModelParser.parse('$h/$h.glb');
+      linearizeModelTextures(m);
+      houseModels.add(m);
+    }
+    // Газоны (20 дек 2026): плита травы под каждый квартал + 3D-кочки из
+    // assets/lawn/model.obj (tool/build_lawn_glb.py, процедурные
+    // мультяшные текстуры зашиты внутрь).
+    final lawnSlab = await ModelParser.parse('lawn/lawn_slab.glb');
+    linearizeModelTextures(lawnSlab);
+    final lawnTuft = await ModelParser.parse('lawn/lawn_tuft.glb');
+    linearizeModelTextures(lawnTuft);
+    _buildWorld(manParts, manDance, manSkin, girlSkin, evaSkin,
+        plantModel, houseModels, lawnSlab, lawnTuft);
     // Звук грузится последним и не роняет игру при отсутствии аудио.
     await sound.load();
     worldReady = true;
@@ -270,60 +290,21 @@ class MoscowGame extends FlameGame3D<World3D, FollowCamera3D>
           heading: heading,
         );
 
-    // Расстановка 15 дек 2026 (требование игрока): в игре остались ЧЕТЫРЕ
-    // модели — ГАЗ-24 «Волга», ВАЗ-2101 зелёная, ВАЗ-2107, УАЗ-452 police;
-    // остальные убраны из игры пока (файлы на диске и в git-истории).
-    // Две машины у спавна (Волга + ВАЗ-2101 на южной улице z=-26), ещё
-    // две — в дальних тайниках (>=70 м от спавна 16,-16).
-    final rnd = Random();
-    const centers = <double>[-78, -52, -26, 26, 52, 78];
-    double midBetween() {
-      while (true) {
-        final m = (centers[rnd.nextInt(6)] + centers[rnd.nextInt(6)]) / 2;
-        if (m.abs() >= 20) return m;
-      }
-    }
-
-    final randomSpots = <Vector3>[];
-    ({Vector3 pos, double heading}) randomCitySpot() {
-      while (true) {
-        final street = centers[rnd.nextInt(6)];
-        final alongZ = rnd.nextBool(); // true: вдоль улицы x=const
-        final edge = street + (rnd.nextBool() ? 2.0 : -2.0);
-        final along = midBetween();
-        final pos =
-            alongZ ? Vector3(edge, 0, along) : Vector3(along, 0, edge);
-        if (randomSpots.any((p) => (p - pos).length < 14)) continue;
-        randomSpots.add(pos);
-        final heading = alongZ
-            ? (rnd.nextBool() ? 0.0 : pi)
-            : (rnd.nextBool() ? pi / 2 : -pi / 2);
-        return (pos: pos, heading: heading);
-      }
-    }
-
-    // 14 дек 2026 (требование игрока): Мустанг, обе полиции и Buick —
-    // убрать в ДАЛЬНИЕ точки города (>=70 м от спавна героя 16,-16),
-    // чтобы не попадались под руку у высотки.
-    ({Vector3 pos, double heading}) distantSpot() {
-      while (true) {
-        final s = randomCitySpot();
-        if ((s.pos - Vector3(16, 0, -16)).length >= 70) return s;
-      }
-    }
-
-    // 15 дек 2026 (требование игрока): у спавна по-прежнему ровно две
-    // машины (Волга + ВАЗ-2101 на южной улице z=-26, ~11-12 м от спавна
-    // героя 16,-16); ещё две — в дальних тайниках (>=70 м от спавна),
-    // чтобы у высотки не появлялось ничего лишнего.
-    final s1 = distantSpot();
-    final s2 = distantSpot();
-
+    // Расстановка 20 дек 2026 (требование игрока): в игре ЧЕТЫРЕ модели —
+    // ГАЗ-24 «Волга», ВАЗ-2101 зелёная, ВАЗ-2107, УАЗ-452 police;
+    // Ford Mustang, школьный автобус и Kenworth 900 убраны из игры
+    // (файлы на диске, колёса им разделаны — вернутся по требованию).
+    // Четыре машины стоят на газону квартала (13, 13) мордами к улице -z;
+    // верх газона y=0.17 (тротуар 0.15 + плита травы 0.02). Стартовая
+    // машина выбирается на экране выбора после заставки (selectableCars
+    // + spawnInCar); карта ЦЕНТРОВАНА в нуле (границы ±107, улицы
+    // -104..104, спавн (16, 5.5) у центральной площади).
     final parked = <Car>[
-      carFor(volga24, position: Vector3(11, 0, -27.2), heading: pi / 2),
-      carFor(vazGreen, position: Vector3(16.5, 0, -27.2), heading: pi / 2),
-      carFor(vaz2107, position: s1.pos, heading: s1.heading),
-      carFor(uaz452Police, position: s2.pos, heading: s2.heading),
+      // Волга — на газону квартала (не на проезжей части улицы z=0).
+      carFor(volga24, position: Vector3(10, 0.17, 6.4), heading: pi / 2),
+      carFor(vazGreen, position: Vector3(9.9, 0.17, 13.6), heading: pi),
+      carFor(vaz2107, position: Vector3(13, 0.17, 13.6), heading: pi),
+      carFor(uaz452Police, position: Vector3(16.1, 0.17, 13.6), heading: pi),
     ];
 
     // 14 дек 2026 (требование игрока): трафик убран — Жигули [7] трафика
@@ -348,17 +329,38 @@ class MoscowGame extends FlameGame3D<World3D, FollowCamera3D>
   /// скинованный пешеход (girl.glb); [evaSkin] — EVA (EVA_RUN.glb) с 12 дек
   /// 2026 в массовке — третий тип пешеходов; [manParts]/[manDance] —
   /// запасной OBJ-путь (null skin — пешеходы из примитивов/частей).
+  /// Статичные объекты под дистанционным отсечением (20 дек 2026):
+  /// растения, дома, тротуарные площадки, газоны, кочки, фонари. Дальше
+  /// радиуса от точки фокуса камеры убираются из дерева и возвращаются по
+  /// приближении — «прорисовка по мере приближения» (у flame 1.38
+  /// Component нет флага visible, поэтому тот же приём, что у
+  /// Car.setHidden).
+  final List<_Cullable> _cullables = <_Cullable>[];
+
   void _buildWorld(
-    List<Texture> facadeTextures,
     List<CharacterPart>? manParts,
     EvaRunClip? manDance,
     Model? manSkin,
     Model? girlSkin,
     Model? evaSkin,
-    Model stalinModel,
+    Model plantModel,
+    List<Model> houseModels,
+    Model lawnSlab,
+    Model lawnTuft,
   ) {
     final components = <Component3D>[];
     final side = mapSide;
+
+    // Статика с дистанционным отсечением: добавляется в мир и запоминается
+    // с координатами для цикла отсечения в [update].
+    void addCullable(Component3D comp, double x, double z) {
+      components.add(comp);
+      _cullables.add(_Cullable(comp, x, z));
+    }
+
+    // Небо: однотонный голубой купол вместо чёрного фона clear-color
+    // (облака убраны по требованию игрока 19 дек 2026).
+    components.add(SkyDome());
 
     // Земля-асфальт: плита с большим запасом — за краем района начинается
     // лес, и «чёрной бездны» за границей карты больше нет.
@@ -372,22 +374,50 @@ class MoscowGame extends FlameGame3D<World3D, FollowCamera3D>
       ),
     );
 
-    // Лес по границе района: плотное кольцо деревьев вокруг застройки —
-    // вместо пустой чёрной бездны за краем карты.
-    final forestRng = Random(1234);
-    for (double r = side / 2 + 5; r <= side / 2 + 30; r += 5.5) {
-      final int perSide = (r * 2 / 4.6).floor();
-      for (var i = 0; i < perSide; i++) {
-        if (forestRng.nextDouble() < 0.22) continue; // редкие просеки
-        final double u =
-            -r + (2 * r) * (i + forestRng.nextDouble() * 0.8) / perSide;
-        final double jx = (forestRng.nextDouble() - 0.5) * 3;
-        final double jz = (forestRng.nextDouble() - 0.5) * 3;
-        components.add(Tree(u + jx, -r + jz));
-        components.add(Tree(u + jx, r + jz));
-        components.add(Tree(-r + jz, u + jx));
-        components.add(Tree(r + jz, u + jx));
+    // Инопланетные растения вдоль дорог (с 20 дек 2026 вместо пальм):
+    // по обе стороны от каждой осевой улицы с шагом ~18 м и джиттером;
+    // перекрёстки (зоны рядом с другими центрами дорог) пропускаем,
+    // чтобы не перекрывать углы.
+    final palmRng = Random(31);
+    bool nearCross(double v) => city.roadCenters.any((r) => (v - r).abs() < 6);
+    for (final c in city.roadCenters) {
+      for (final double off in const [-4.3, 4.3]) {
+        for (double t = city.minX + 10; t <= city.maxX - 10; t += 18) {
+          final double p = t + (palmRng.nextDouble() - 0.5) * 5;
+          if (nearCross(p)) {
+            continue;
+          }
+          // Диапазон 0.375..0.6 унаследован от пальм (19 дек: «в 2 раза
+          // меньше»); модель растения нормализована на ту же высоту 12.5 м,
+          // так что визуальная высота осталась прежней (4.7..7.5 м).
+          final double s = 0.375 + palmRng.nextDouble() * 0.225;
+          final double yaw = palmRng.nextDouble() * 2 * pi;
+          addCullable(
+              StreetPlant(
+                  model: plantModel, x: c + off, z: p, size: s, yaw: yaw),
+              c + off,
+              p);
+          addCullable(
+              StreetPlant(
+                  model: plantModel, x: p, z: c + off, size: s, yaw: yaw),
+              p,
+              c + off);
+        }
       }
+    }
+
+    // Дома в кварталах: модели house1..3 (случайный порядок из CityMap);
+    // низ модели на y=0, ставим на тротуар (0.15).
+    for (final spec in city.houseSpecs) {
+      addCullable(
+        ModelComponent(
+          model: houseModels[spec.kind],
+          position: Vector3(spec.x, CityMap.sidewalkHeight, spec.z),
+          rotation: NotifyingQuaternion.axisAngle(Vector3(0, 1, 0), spec.yaw),
+        ),
+        spec.x,
+        spec.z,
+      );
     }
 
     // Тротуары: приподнятые площадки под каждым кварталом (один общий меш).
@@ -397,12 +427,75 @@ class MoscowGame extends FlameGame3D<World3D, FollowCamera3D>
     );
     for (final double bx in city.blockCenters) {
       for (final double bz in city.blockCenters) {
-        components.add(
+        addCullable(
           MeshComponent(
             mesh: platformMesh,
             position: Vector3(bx, CityMap.sidewalkHeight / 2, bz),
           ),
+          bx,
+          bz,
         );
+      }
+    }
+
+    // Газоны (20 дек 2026, требование игрока): плита травы под каждым
+    // кварталом (20 м минус бордюр 1.2 м с каждой стороны — бордюр остаётся
+    // бетонным под фонари); низ модели на y=0 → ставится на тротуар, верх
+    // газона y=0.17.
+    for (final double bx in city.blockCenters) {
+      for (final double bz in city.blockCenters) {
+        addCullable(
+          ModelComponent(
+            model: lawnSlab,
+            position: Vector3(bx, CityMap.sidewalkHeight, bz),
+          ),
+          bx,
+          bz,
+        );
+      }
+    }
+    // 3D-кочки из assets/lawn/model.obj поверх газона: по 2 на квартал,
+    // случайные позиция/масштаб/поворот; не на квартале парковки (13, 13 —
+    // там стоят машины) и не внутри домов (collisionBoxes + 1.2 м).
+    final tuftRng = Random(47);
+    for (final double bx in city.blockCenters) {
+      for (final double bz in city.blockCenters) {
+        if ((bx - 13).abs() < 0.01 && (bz - 13).abs() < 0.01) {
+          continue;
+        }
+        for (var k = 0; k < 2; k++) {
+          var bad = true;
+          var tx = bx;
+          var tz = bz;
+          for (var attempt = 0; attempt < 8 && bad; attempt++) {
+            tx = bx + (tuftRng.nextDouble() - 0.5) * 14;
+            tz = bz + (tuftRng.nextDouble() - 0.5) * 14;
+            bad = false;
+            for (final cb in city.collisionBoxes) {
+              if (tx > cb.minX - 1.2 && tx < cb.maxX + 1.2 &&
+                  tz > cb.minZ - 1.2 && tz < cb.maxZ + 1.2) {
+                bad = true;
+                break;
+              }
+            }
+          }
+          if (bad) {
+            continue;
+          }
+          final double s = 0.12 + tuftRng.nextDouble() * 0.05;
+          final double yaw = tuftRng.nextDouble() * 2 * pi;
+          addCullable(
+            ModelComponent(
+              model: lawnTuft,
+              position: Vector3(tx, CityMap.sidewalkHeight + 0.02, tz),
+              rotation:
+                  NotifyingQuaternion.axisAngle(Vector3(0, 1, 0), yaw),
+              scale: Vector3.all(s),
+            ),
+            tx,
+            tz,
+          );
+        }
       }
     }
 
@@ -427,23 +520,14 @@ class MoscowGame extends FlameGame3D<World3D, FollowCamera3D>
       );
     }
 
-    // Здания и уличные объекты.
-    for (var i = 0; i < city.buildings.length; i++) {
-      components.add(Building(city.buildings[i], facade: facadeTextures[i]));
+    // Фонари: деревья заменены пальмами вдоль дорог, prop-деревья
+    // больше не сажаем.
+    for (final prop in city.props) {
+      if (prop.kind == PropKind.lamp) {
+        addCullable(Lamp(prop.x, prop.z), prop.x, prop.z);
+      }
     }
 
-    // Сталинская высотка: статичная модель в центре площади. ModelComponent
-    // сам является Component3D (Object3D абстрактен, Component3D — тоже),
-    // у зданий нет кузовных спецификаций CarModelSpec — просто меш в мире.
-    components.add(ModelComponent(model: stalinModel));
-    for (final prop in city.props) {
-      components.add(
-        switch (prop.kind) {
-          PropKind.tree => Tree(prop.x, prop.z),
-          PropKind.lamp => Lamp(prop.x, prop.z),
-        },
-      );
-    }
 
 
     // Игрок и все машины.
@@ -453,10 +537,14 @@ class MoscowGame extends FlameGame3D<World3D, FollowCamera3D>
     // Пешеходы-NPC: обходят кольца тротуаров кварталов, разбегаются от машин,
     // бегут «Running» (клип из man2.glb). У каждого своя
     // фаза танца, чтобы не синхронизироваться. Район в 4 раза больше —
-    // пешеходов тоже больше (48 вместо 16).
+    // пешеходов тоже больше. На десктопе 48; на Android — 24: старые
+    // телефоны Android 8 не тянут 48 скинованных моделей без просадок
+    // FPS (оптимизация 20 дек 2026).
+    final pedCount =
+        defaultTargetPlatform == TargetPlatform.android ? 24 : 48;
     final pedRng = Random(42);
     pedestrians = <Pedestrian>[
-      for (final roll in List.generate(48, (_) => pedRng.nextDouble()))
+      for (final roll in List.generate(pedCount, (_) => pedRng.nextDouble()))
         Pedestrian.random(
           city: city,
           cars: cars,
@@ -544,18 +632,71 @@ class MoscowGame extends FlameGame3D<World3D, FollowCamera3D>
 
     // Остальные машины (паркованные + машина игрока) шагает игра.
     final Car? driven = playerCar;
-    // Дистанционное отсечение (15 дек 2026, слабые GPU): машины дальше
-    // cullRadius м от игрока не рисуются — экономия draw calls и fill на
-    // слабых смартфонах; при подходе машина появляется снова.
+    // Дистанционное отсечение (15 дек 2026, слабые GPU; 20 дек — точка
+    // отсчёта исправлена на camera.following): машины дальше cullRadius м
+    // не рисуются — экономия draw calls и fill на слабых смартфонах; при
+    // подходе машина появляется снова. camera.following — живой якорь
+    // камеры (пешком = игрок, за рулём = машина); player.position при езде
+    // устаревает (это место посадки), поэтому старый отсчёт врал.
+    final Vector3 focus = camera.following;
     const cullRadius = 60.0;
+    final double cullRadiusSq = cullRadius * cullRadius;
     for (final Car c in cars) {
       if (c == driven) {
         c.setHidden(false);
         continue;
       }
-      final dx = c.position.x - player.position.x;
-      final dz = c.position.z - player.position.z;
-      c.setHidden(dx * dx + dz * dz > cullRadius * cullRadius);
+      final dx = c.position.x - focus.x;
+      final dz = c.position.z - focus.z;
+      c.setHidden(dx * dx + dz * dz > cullRadiusSq);
+    }
+
+    // Пешеходы — «прорисовка по мере приближения» (LOD, 20 дек 2026):
+    // дальше cullPeds м от точки фокуса пешеход убирается из дерева — не
+    // шагает (ИИ и анимация стоят) и не рисуется; по приближении
+    // возвращается. Гистерезис (скрыть дальше 65 м, показать ближе 55 м) —
+    // чтобы у границы не дёргать компонент каждый кадр.
+    const cullPedsHideSq = 65.0 * 65.0;
+    const cullPedsShowSq = 55.0 * 55.0;
+    for (final Pedestrian p in pedestrians) {
+      final dx = p.position.x - focus.x;
+      final dz = p.position.z - focus.z;
+      final double d2 = dx * dx + dz * dz;
+      final bool hide = p.culled ? d2 > cullPedsShowSq : d2 > cullPedsHideSq;
+      if (hide == p.culled) {
+        continue;
+      }
+      p.culled = hide;
+      if (hide) {
+        p.removeFromParent();
+      } else {
+        world.add(p);
+      }
+    }
+
+    // Статика — то же дистанционное отсечение (20 дек 2026): растения,
+    // дома, тротуарные площадки, газоны, кочки и фонари дальше 80 м не
+    // рисуются (у flame 1.38 Component нет флага visible — компоненты
+    // убираются из дерева и возвращаются обратно, как у Car.setHidden).
+    // Разметка и земля не режутся: это длинные полосы на всю карту,
+    // расстояние до их центра врёт.
+    const cullStaticsHideSq = 80.0 * 80.0;
+    const cullStaticsShowSq = 68.0 * 68.0;
+    for (final _Cullable c in _cullables) {
+      final dx = c.x - focus.x;
+      final dz = c.z - focus.z;
+      final double d2 = dx * dx + dz * dz;
+      final bool hide =
+          c.hidden ? d2 > cullStaticsShowSq : d2 > cullStaticsHideSq;
+      if (hide == c.hidden) {
+        continue;
+      }
+      c.hidden = hide;
+      if (hide) {
+        c.component.removeFromParent();
+      } else {
+        world.add(c.component);
+      }
     }
     for (final Car car in cars) {
       if (car.aiControlled) {
@@ -667,10 +808,10 @@ class MoscowGame extends FlameGame3D<World3D, FollowCamera3D>
       playerCar = null;
       camera.following = player.position;
       camera.zoomSpeed = 0;
+      sound.musicStop(); // мелодия такси — только пока игрок в машине
       return;
     }
 
-    // Посадка в ближайшую машину.
     final Car? car = _nearCar;
     if (car == null) {
       return;
@@ -681,6 +822,33 @@ class MoscowGame extends FlameGame3D<World3D, FollowCamera3D>
     player.isDriving = true;
     player.setHidden(true);
     camera.following = car.position;
+    sound.musicStart(); // мелодия такси на средней громкости до высадки
+  }
+
+  /// Старт с машиной, выбранной на экране выбора после заставки
+  /// (требование игрока 20 дек 2026): телепортируем игрока к машине и
+  /// сразу сажаем — та же ветка кода, что и у клавиши E (музыка, камера,
+  /// скрытие игрока). [carName] — точное имя CarModelSpec.name.
+  void spawnInCar(String carName) {
+    Car? car;
+    for (final Car c in cars) {
+      if (c.model.name == carName) {
+        car = c;
+        break;
+      }
+    }
+    if (car == null || playerCar != null) {
+      return;
+    }
+    final double sideX = cos(car.heading) * 2.5;
+    final double sideZ = -sin(car.heading) * 2.5;
+    player.position.setValues(
+      (car.position.x + sideX).clamp(city.minX + 1, city.maxX - 1),
+      0,
+      (car.position.z + sideZ).clamp(city.minZ + 1, city.maxZ - 1),
+    );
+    _nearCar = car;
+    toggleEnterExit(source: 'select:$carName');
   }
 
   /// Обработка клавиатуры: WASD/стрелки — движение, E — сесть/выйти.
@@ -725,4 +893,16 @@ class MoscowGame extends FlameGame3D<World3D, FollowCamera3D>
     input.setKeyboard(x, z);
     return KeyEventResult.handled;
   }
+}
+
+/// Статичный компонент мира под дистанционным отсечением (20 дек 2026):
+/// координаты (x, z) запоминаются при создании, [hidden] — текущее
+/// состояние «убран из дерева» (нужно для гистерезиса у границы радиуса).
+class _Cullable {
+  _Cullable(this.component, this.x, this.z);
+
+  final Component3D component;
+  final double x;
+  final double z;
+  bool hidden = false;
 }

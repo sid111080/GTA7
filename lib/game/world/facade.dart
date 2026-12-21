@@ -33,7 +33,7 @@ final List<Color> stalinkaWallColors = <Color>[
   srgbToLinear(const Color(0xFFE8DCC0)), // бежевый камень
   srgbToLinear(const Color(0xFFF2E8D5)), // кремовая штукатурка
   srgbToLinear(const Color(0xFFEED9A0)), // бледно-жёлтый
-  srgbToLinear(const Color(0xFFC97B5A)), // кирпич / терракота
+  srgbToLinear(const Color(0xFFD8825A)), // кирпич / терракота (насыщеннее, референсы style/)
   srgbToLinear(const Color(0xFFDDD5C8)), // тёпло-серая штукатурка
 ];
 

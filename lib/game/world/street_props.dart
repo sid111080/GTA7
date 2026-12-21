@@ -1,5 +1,6 @@
 import 'package:flame_3d/components.dart';
 import 'package:flame_3d/game.dart';
+import 'package:flame_3d/model.dart';
 import 'package:flame_3d/resources.dart';
 import 'package:flutter/material.dart' show Color;
 
@@ -77,6 +78,30 @@ class Tree extends Component3D {
           MeshComponent(mesh: _canopyMesh, position: Vector3(0, 1.55, 0)),
         ],
       );
+}
+
+/// Инопланетное растение вдоль дорог (с 20 дек 2026 — вместо пальм;
+/// assets/alien_plant/alien_plant.glb, tool/build_alien_plant_glb.py из
+/// assets/Alien_Fantasy_Plant/): ОДНА общая модель (32 406 граней, два
+/// материала), экземпляры — только позиция/поворот/масштаб. Высота
+/// нативной модели 12.5 м (как пальма), низ на y=0 — экземпляры садятся
+/// на тротуар при любом масштабе; игровой диапазон 0.375..0.6 даёт
+/// визуальную высоту 4.7..7.5 м (тот же, что у пальм 19 дек).
+/// Бывший класс Palm — переименован, пальмы убраны из бандла 20 дек.
+class StreetPlant extends Component3D {
+  StreetPlant({
+    required Model model,
+    required double x,
+    required double z,
+    required double size,
+    required double yaw,
+  }) : super(
+         position: Vector3(x, CityMap.sidewalkHeight, z),
+         children: [ModelComponent(model: model)],
+       ) {
+    scale.setValues(size, size, size);
+    rotation.setAxisAngle(Vector3(0, 1, 0), yaw);
+  }
 }
 
 /// Фонарь: столб-цилиндр plus козырёк-плафон наверху.

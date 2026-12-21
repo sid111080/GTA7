@@ -10,7 +10,7 @@ void main() {
     expect(m.animations.map((a) => a.name), contains('Running'));
     final skinned = m.nodes.values.where((n) => n.mesh != null).length;
     expect(skinned, greaterThan(0));
-    // eslint-disable-next-line
+    // ignore: avoid_print — отладочный вывод в тесте
     print('[test] MIA nodes=${m.nodes.length} meshes=$skinned '
         'anims=${m.animations.map((a) => a.name).toList()}');
   });
